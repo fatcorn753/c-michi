@@ -112,3 +112,11 @@ describe('トレース', () => {
     expect(p.cells[0].ptr).toMatchObject({ blockId: a.blockId, index: 1 });
   });
 });
+
+describe('再帰で呼び出し後に引数を読む', () => {
+  it('g(n - 1) + n が正しく計算される', () => {
+    const r = run('#include <stdio.h>\nint g(int n) {\n  if (n <= 1) return 1;\n  return g(n - 1) + n;\n}\nint main(void) {\n  printf("%d\\n", g(4));\n  return 0;\n}\n');
+    expect(r.error).toBeUndefined();
+    expect(r.stdout).toBe('10\n');
+  });
+});

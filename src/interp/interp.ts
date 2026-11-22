@@ -334,7 +334,11 @@ class Interp {
   private loc(e: Expr): Ptr {
     switch (e.k) {
       case 'id': {
-        const b = this.symBlocks.get(e.sym!.id);
+        // 再帰では同じ変数が段ごとに別の箱になるので、まず実行中の関数の変数から探す。なければ大域変数
+        const vars = this.frames[this.frames.length - 1]?.vars ?? [];
+        let b: Block | undefined;
+        for (let i = vars.length - 1; i >= 0 && !b; i--) if (vars[i].sym.id === e.sym!.id) b = vars[i].block;
+        b ??= this.symBlocks.get(e.sym!.id);
         if (!b) throw new CError('runtime', `変数「${e.name}」はまだ作られていません。`, e.line);
         return { b: b.id, o: 0 };
       }
