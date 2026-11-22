@@ -51,7 +51,7 @@ export function LessonPage({ courseId, unitId, lessonId }: { courseId: string; u
 
   const lesson = unit.lessons.find((l) => l.id === lessonId);
   if (!lesson) return <p>レッスンが見つかりません。</p>;
-  return <LessonPlayer key={lesson.id} courseId={courseId} unitId={unitId} lesson={lesson} next={unit.lessons[unit.lessons.indexOf(lesson) + 1]?.id} />;
+  return <LessonPlayer key={`${courseId}/${unitId}/${lesson.id}`} courseId={courseId} unitId={unitId} lesson={lesson} next={unit.lessons[unit.lessons.indexOf(lesson) + 1]?.id} />;
 }
 
 function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; unitId: string; lesson: import('../../content/types').Lesson; next?: string }) {
