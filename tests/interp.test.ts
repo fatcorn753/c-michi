@@ -140,3 +140,57 @@ describe('日本語の文字列', () => {
     expect(outs[outs.length - 1]).toBe('あい');
   });
 });
+
+describe('構造体', () => {
+  const ITEM = 'typedef struct {\n  char name[16];\n  int qty;\n  int price;\n} Item;';
+  it('struct タグとメンバー', () => expect(out(main('struct Point p; p.x = 3; p.y = 4; printf("%d %d\\n", p.x, p.y);', 'struct Point { int x; int y; };'))).toBe('3 4\n'));
+  it('typedef と初期化子と文字列のメンバー', () => expect(out(main('Item a = {"apple", 3, 120}; printf("%s %d %d\\n", a.name, a.qty, a.price);', ITEM))).toBe('apple 3 120\n'));
+  it('書かなかったメンバーは 0', () => expect(out(main('Item a = {"pen"}; printf("%d %d\\n", a.qty, a.price);', ITEM))).toBe('0 0\n'));
+  it('sizeof とパディング', () => expect(out(main('printf("%zu %zu\\n", sizeof(Item), sizeof(struct S));', ITEM + '\nstruct S { char c; double d; };'))).toBe('24 16\n'));
+  it('代入は中身を丸ごと写す(別物になる)', () => expect(out(main('Item a = {"pen", 1, 100}; Item b = a; b.qty = 9; strcpy(b.name, "ink"); printf("%s %d / %s %d\\n", a.name, a.qty, b.name, b.qty);', ITEM))).toBe('pen 1 / ink 9\n'));
+  it('値渡しでは元が変わらず、ポインタ渡しでは変わる', () => expect(out(main('Item a = {"pen", 1, 100}; f(a); printf("%d ", a.qty); g(&a); printf("%d\\n", a.qty);', ITEM + '\nvoid f(Item x) { x.qty = 50; }\nvoid g(Item *x) { x->qty = 50; }'))).toBe('1 50\n'));
+  it('構造体を返す関数', () => expect(out(main('Item a = make("cup", 7); Item b; b = make("mug", 2); printf("%s %d %s %d %d\\n", a.name, a.qty, b.name, b.qty, make("x", 5).qty);', ITEM + '\nItem make(char *n, int q) { Item it; strcpy(it.name, n); it.qty = q; it.price = 0; return it; }'))).toBe('cup 7 mug 2 5\n'));
+  it('構造体の配列と ++', () => expect(out(main('Item s[3] = {{"a", 1, 10}, {"b", 2, 20}}; s[2] = s[0]; s[2].qty++; int sum = 0; for (int i = 0; i < 3; i++) sum += s[i].qty * s[i].price; printf("%d %s\\n", sum, s[1].name);', ITEM))).toBe('70 b\n'));
+  it('ポインタで配列を歩く', () => expect(out(main('Item s[2] = {{"a", 1, 10}, {"b", 2, 20}}; for (Item *p = s; p < s + 2; p++) printf("%s:%d ", p->name, (*p).qty); printf("\\n");', ITEM))).toBe('a:1 b:2 \n'));
+  it('malloc した構造体の配列', () => expect(out(main('Item *s = malloc(sizeof(Item) * 2); strcpy(s[1].name, "z"); s[1].qty = 4; printf("%s %d\\n", s[1].name, s[1].qty); free(s);', ITEM))).toBe('z 4\n'));
+  it('入れ子の構造体と自分を指すポインタ', () => expect(out(main('struct Node a = {1, NULL}, b = {2, &a}; struct Box bx = {{3, 4}, 5}; printf("%d %d %d\\n", b.next->v, bx.p.y, bx.n);', 'struct Node { int v; struct Node *next; };\nstruct P { int x; int y; };\nstruct Box { struct P p; int n; };'))).toBe('1 4 5\n'));
+  it('大域の構造体は 0 で始まる', () => expect(out(main('printf("%d %d\\n", g.qty, g.name[0]);', ITEM + '\nItem g;'))).toBe('0 0\n'));
+  it('scanf でメンバーに読む', () => expect(out(main('Item a; scanf("%s %d", a.name, &a.qty); printf("%s=%d\\n", a.name, a.qty);', ITEM), 'tea 8')).toBe('tea=8\n'));
+
+  it('戻り値の構造体のメンバーを後で使うとエラー(落ちない)', () => expect(err(main('char *s = make().name; printf("%s\\n", s);', 'typedef struct { char name[8]; } T;\nT make(void) { T t = {"hi"}; return t; }')).code).toBe('use-after-free'));
+  it('構造体の配列に . を使うと添字を勧める', () => expect(err(main('Item s[2]; s.qty = 1;', ITEM)).message).toContain('s[0].qty'));
+  it('ポインタに . を使うと -> を勧める', () => expect(err(main('Item a; Item *p = &a; p.qty = 1;', ITEM)).message).toContain('->'));
+  it('構造体に -> を使うと . を勧める', () => expect(err(main('Item a; a->qty = 1;', ITEM)).message).toContain('.」を使います'));
+  it('メンバー名の書き間違い', () => expect(err(main('Item a; a.qtty = 1;', ITEM)).message).toContain('「qty」の書き間違い'));
+  it('違う構造体どうしの代入はエラー', () => expect(err(main('struct A a; struct B b; a = b;', 'struct A { int x; };\nstruct B { int x; };')).message).toContain('型が違います'));
+  it('== で比べるとエラー', () => expect(err(main('Item a, b; if (a == b) {}', ITEM)).message).toContain('メンバーを 1 つずつ'));
+  it('printf に構造体をそのまま渡すとエラー', () => expect(err(main('Item a = {"x", 1, 2}; printf("%d\\n", a);', ITEM)).message).toContain('そのまま渡す'));
+  it('未初期化のメンバーを読むとエラー', () => expect(err(main('Item a; printf("%d\\n", a.qty);', ITEM)).code).toBe('uninit'));
+  it('NULL の -> はエラー', () => expect(err(main('Item *p = NULL; p->qty = 1;', ITEM)).code).toBe('null-deref'));
+  it('構造体の配列の範囲外', () => expect(err(main('Item s[2]; s[2].qty = 1;', ITEM)).message).toContain('[2]'));
+  it('定義の前に変数は作れない', () => expect(err(main('struct Later x;', 'struct Later;')).message).toContain('まだ決まっていない'));
+});
+
+describe('構造体の図', () => {
+  const src = main('Item s[2] = {{"a", 1, 10}}; Item *p = &s[1]; int *q = &s[0].qty; p->qty = 5;\nItem *h = malloc(sizeof(Item) * 3); h[0].qty = 2;\nprintf("ok\\n");', 'typedef struct { char name[4]; int qty; int price; } Item;');
+  const r = run(src, { trace: true });
+  const last = r.trace[r.trace.length - 2];
+  const vars = last.frames[0].vars;
+  const s = vars.find((v) => v.name === 's')!;
+  it('構造体の配列はメンバーごとのマスになる', () => {
+    expect(s.cells.map((c) => `${c.label}=${c.text}`)).toEqual(['[0].name="a"', '[0].qty=1', '[0].price=10', '[1].name=""', '[1].qty=5', '[1].price=0']);
+    expect(s.cells.map((c) => c.group)).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+  it('構造体のポインタは要素を、int のポインタはメンバーを指す', () => {
+    const p = vars.find((v) => v.name === 'p')!.cells[0].ptr!;
+    const q = vars.find((v) => v.name === 'q')!.cells[0].ptr!;
+    expect([p.path, p.cell]).toEqual(['s[1]', 3]);
+    expect([q.path, q.cell]).toEqual(['s[0].qty', 1]);
+  });
+  it('malloc した領域も構造体として見せる', () => {
+    const h = last.heap[0];
+    expect(h.count).toBe(3);
+    expect(h.cells[1]).toMatchObject({ label: '[0].qty', text: '2' });
+    expect(h.cells[0]).toMatchObject({ label: '[0].name', init: false });
+  });
+});

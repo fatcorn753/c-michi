@@ -1,5 +1,5 @@
 // 構文木。sema が ty(式の型)と sym(名前の解決先)を書き込む
-import type { CType } from './types';
+import type { CType, Field } from './types';
 
 export interface Sym {
   name: string;
@@ -26,6 +26,8 @@ export type Expr = Base & (
   | { k: 'incdec'; op: '++' | '--'; prefix: boolean; e: Expr }
   | { k: 'call'; name: string; args: Expr[]; sym?: Sym }
   | { k: 'index'; a: Expr; i: Expr }
+  /** x.name(arrow: false)と p->name(arrow: true)。field は sema が書き込む */
+  | { k: 'member'; e: Expr; name: string; arrow: boolean; field?: Field }
   | { k: 'cond'; c: Expr; a: Expr; b: Expr }
   | { k: 'cast'; to: CType; e: Expr }
   | { k: 'sizeof'; t?: CType; e?: Expr }

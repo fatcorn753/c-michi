@@ -3,7 +3,7 @@ import { fromBytes } from './bytes';
 import type { Declarator, Expr, FuncDef, Program, Stmt, Sym } from './ast';
 import { CError } from './errors';
 import {
-  T, arithResult, decay, isArith, isInt, isScalar, promote, ptrTo, typeName, type CType,
+  T, arithResult, decay, isArith, isIncomplete, isInt, isScalar, promote, ptrTo, typeName, type CType,
 } from './types';
 
 export interface Warning { line: number; msg: string }
@@ -99,6 +99,7 @@ class Sema {
     if (scope.has(d.name)) this.err(d, `変数「${d.name}」が同じブロックの中で 2 回宣言されています(最初は ${scope.get(d.name)!.line} 行目)。`);
     if (CONSTS[d.name] && d.name !== 'true' && d.name !== 'false') this.warn(d.line, `「${d.name}」は標準で使われている名前です。別の名前にすると混乱しません。`);
     if (d.ty.k === 'void') this.err(d, `変数「${d.name}」を void 型にはできません。int などの型にしてください。`);
+    if (isIncomplete(d.ty)) this.err(d, `「${typeName(d.ty)}」は中身(メンバー)がまだ決まっていないので、変数「${d.name}」を作れません。先に struct の定義を書いてください。`);
     let ty = d.ty;
     // int a[] = {1,2,3}; のように長さを省いたときは、初期化子の数から決める
     if (ty.k === 'array' && ty.len === null && !d.vlaLen) {
@@ -240,9 +241,21 @@ class Sema {
       if (init.k !== 'initlist') this.err(init, `配列「${d.name}」は { 1, 2, 3 } の形で初期化してください。`);
       if (ty.len !== null && init.items.length > ty.len) this.err(init, `配列「${d.name}」の要素は ${ty.len} 個ですが、初期値が ${init.items.length} 個あります。`);
       for (const it of init.items) {
-        if (ty.of.k === 'array') this.checkInit({ ...d, init: it }, ty.of);
+        if (ty.of.k === 'array' || ty.of.k === 'struct') this.checkInit({ ...d, init: it }, ty.of);
         else this.assignable(ty.of, this.expr(it), it, '初期値');
       }
+      init.ty = ty;
+      return;
+    }
+    if (ty.k === 'struct' && init.k === 'initlist') {
+      const fs = ty.fields!;
+      if (init.items.length > fs.length) this.err(init, `${typeName(ty)} のメンバーは ${fs.length} 個(${fs.map((f) => f.name).join(', ')})ですが、初期値が ${init.items.length} 個あります。`);
+      init.items.forEach((it, i) => {
+        const f = fs[i];
+        if (f.ty.k === 'array' || f.ty.k === 'struct') this.checkInit({ ...d, name: `${d.name}.${f.name}`, init: it }, f.ty);
+        else if (it.k === 'initlist') this.err(it, `メンバー「${f.name}」は配列でも構造体でもないので、{ } は使えません。`);
+        else this.assignable(f.ty, this.expr(it), it, `メンバー「${f.name}」の初期値`);
+      });
       init.ty = ty;
       return;
     }
@@ -259,6 +272,12 @@ class Sema {
   private assignable(to: CType, from: CType, e: Expr, what: string) {
     const f = decay(from);
     if (to.k === 'array') this.err(e, '配列には = でまとめて代入できません。要素を 1 つずつ入れるか、文字列なら strcpy を使ってください。');
+    if (to.k === 'struct' || f.k === 'struct') {
+      if (to === f) return;
+      if (to.k === 'struct' && f.k === 'ptr' && f.to === to) this.err(e, `${typeName(f)}(ポインタ)を ${typeName(to)} の${what}に入れようとしています。指す先の構造体が欲しいなら「*」を付けます。`);
+      if (f.k === 'struct' && to.k === 'ptr' && to.to === f) this.err(e, `${typeName(f)} を ${typeName(to)}(ポインタ)の${what}に入れようとしています。アドレスを入れるなら「&」を付けます。`);
+      this.err(e, `${typeName(f)} の値は、${typeName(to)} の${what}に入れられません。型が違います。`);
+    }
     if (isArith(to) && isArith(f)) {
       if (to.k === 'int' && f.k === 'double' && e.k !== 'float') this.warn(e.line, `double の値を ${typeName(to)} の${what}に入れると、小数点以下が切り捨てられます。`);
       return;
@@ -282,12 +301,19 @@ class Sema {
   }
 
   private lvalue(e: Expr, what: string) {
+    if (e.k === 'member') {
+      // x.name は x が書き込める場所のときだけ書き込める。p->name はいつでも書き込める
+      if (!e.arrow) this.lvalue(e.e, what);
+      if (e.ty?.k === 'array') this.err(e, `配列のメンバー「${exprText(e)}」全体に${what}ことはできません。文字列なら strcpy を使ってください。`);
+      return;
+    }
     if (e.k === 'id' || e.k === 'index' || (e.k === 'un' && e.op === '*')) {
       if (e.k === 'id' && e.sym?.kind === 'func') this.err(e, `関数「${e.name}」に${what}ことはできません。`);
       if (e.k === 'id' && e.ty?.k === 'array') this.err(e, `配列「${e.name}」全体に${what}ことはできません。要素を [ ] で指定してください。`);
       return;
     }
-    this.err(e, `${what}先は変数か、配列の要素か、*ポインタ である必要があります。`);
+    if (e.k === 'call') this.err(e, `関数の戻り値に${what}ことはできません。いったん変数に入れてください。`);
+    this.err(e, `${what}先は変数か、配列の要素か、*ポインタ か、構造体のメンバーである必要があります。`);
   }
 
   expr(e: Expr): CType {
@@ -319,10 +345,13 @@ class Sema {
       // eslint-disable-next-line no-fallthrough
       case 'sizeof':
         if (e.e) this.expr(e.e);
+        if (isIncomplete(e.t ?? e.e!.ty!)) this.err(e, `「${typeName(e.t ?? e.e!.ty!)}」は中身がまだ決まっていないので、sizeof で大きさを求められません。`);
         return T.ulong;
+      case 'member': return this.member(e);
       case 'cast': {
         const f = decay(this.expr(e.e));
         if (e.to.k === 'array') this.err(e, '配列の型にはキャストできません。');
+        if (e.to.k === 'struct') this.err(e, '構造体の型にはキャストできません。');
         if (e.to.k !== 'void' && !isScalar(f)) this.err(e, `${typeName(f)} は ${typeName(e.to)} にキャストできません。`);
         return e.to;
       }
@@ -409,6 +438,7 @@ class Sema {
         if (!zero(e.l) && !zero(e.r)) this.warn(e.line, 'ポインタと整数を比べています。指す先の値と比べるなら「*」を付けます。');
         return T.int;
       }
+      if (l.k === 'struct' || r.k === 'struct') this.err(e, `構造体は「${op}」で比べられません。メンバーを 1 つずつ比べてください(例: a.qty ${op} b.qty)。`);
       if (!isArith(l) || !isArith(r)) this.err(e, `「${op}」で比べられない組み合わせです(${typeName(l)} と ${typeName(r)})。`);
       if (isInt(l) && isInt(r) && (l as { unsigned: boolean }).unsigned !== (r as { unsigned: boolean }).unsigned) {
         const neg = (x: Expr) => x.k === 'un' && x.op === '-' || (x.k === 'num' && x.v < 0);
@@ -422,6 +452,7 @@ class Sema {
       if (op === '-' && l.k === 'ptr' && r.k === 'ptr') return T.long;
     }
     if (!isArith(l) || !isArith(r)) {
+      if (l.k === 'struct' || r.k === 'struct') this.err(e, `構造体には「${op}」を使えません。メンバー(x.qty など)を取り出して計算してください。`);
       if (l.k === 'ptr' || r.k === 'ptr') this.err(e, `ポインタに「${op}」は使えません。${op === '+' || op === '-' ? 'ポインタどうしは足せません。' : '指す先の値を使うなら「*」を付けます。'}`);
       this.err(e, `「${op}」は数どうしにだけ使えます。`);
     }
@@ -433,6 +464,33 @@ class Sema {
     }
     if (op === '<<' || op === '>>') return promote(l);
     return arithResult(l, r);
+  }
+
+  private member(e: Expr & { k: 'member' }): CType {
+    const raw = this.expr(e.e);
+    const t = decay(raw);
+    const base = exprText(e.e);
+    if (raw.k === 'array' && raw.of.k === 'struct') this.err(e, `「${base}」は構造体の配列です。${base}[0].${e.name} のように、添字で要素を 1 つ選んでからメンバーを取り出してください。`);
+    let st: CType;
+    if (e.arrow) {
+      if (t.k === 'struct') this.err(e, `「${base}」はポインタではなく構造体そのものなので、「->」ではなく「.」を使います(${base}.${e.name})。`);
+      if (t.k !== 'ptr' || t.to.k !== 'struct') this.err(e, `「->」は構造体を指すポインタに使います。「${base}」は ${typeName(t)} です。`);
+      st = t.to;
+    } else {
+      if (t.k === 'ptr' && t.to.k === 'struct') this.err(e, `「${base}」は構造体を指すポインタなので、「.」ではなく「->」を使います(${base}->${e.name})。(*${base}).${e.name} と同じ意味です。`);
+      if (t.k !== 'struct') this.err(e, `「.」は構造体にだけ使えます。「${base}」は ${typeName(t)} です。`);
+      st = t;
+    }
+    if (st.k !== 'struct') throw new Error('unreachable');
+    if (!st.fields) this.err(e, `「${typeName(st)}」は中身(メンバー)がまだ決まっていません。先に struct の定義を書いてください。`);
+    const f = st.fields.find((x) => x.name === e.name);
+    if (!f) {
+      const names = st.fields.map((x) => x.name);
+      const near = names.find((x) => editDistance(x, e.name) <= 2);
+      this.err(e, `${typeName(st)} にはメンバー「${e.name}」がありません。${near ? `「${near}」の書き間違いではありませんか?` : `あるのは ${names.join(', ')} です。`}`);
+    }
+    e.field = f;
+    return f.ty;
   }
 
   private ptrArith(p: CType, e: Expr) {
@@ -456,6 +514,7 @@ class Sema {
     const argTys = e.args.map((a, i) => {
       const t = this.expr(a);
       if (i < n) this.assignable(ft.params[i], t, a, `${i + 1} 番目の引数`);
+      else if (t.k === 'struct') this.err(a, `${e.name} に構造体をそのまま渡すことはできません。メンバー(${exprText(a)}.name など)を 1 つずつ渡してください。`);
       return decay(t);
     });
     if ((e.name === 'printf' || e.name === 'scanf') && e.args[0]?.k === 'str') this.checkFormat(e, e.args[0].v, argTys.slice(1));
@@ -523,6 +582,7 @@ export function exprText(e: Expr): string {
     case 'index': return `${exprText(e.a)}[${exprText(e.i)}]`;
     case 'un': return `${e.op}${exprText(e.e)}`;
     case 'call': return `${e.name}(...)`;
+    case 'member': return `${exprText(e.e)}${e.arrow ? '->' : '.'}${e.name}`;
     case 'str': return `"${e.v}"`;
     default: return '式';
   }

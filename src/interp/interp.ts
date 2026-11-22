@@ -42,6 +42,8 @@ export interface Frame {
   vars: { sym: Sym; block: Block }[];
   ret?: Value;
   retTy: CType;
+  /** 呼んだ関数が返した構造体の一時的な置き場。次の文に進むときに消える */
+  temps?: Block[];
 }
 
 const MAX_OUT = 100_000;
@@ -154,10 +156,17 @@ class Interp {
     });
     const sig = this.execBlockBody(f.body.body, f.body.line);
     void sig;
+    this.dropTemps(frame);
     // 関数を抜けたら、その関数の変数はすべて消える
     for (const v of frame.vars) this.mem.kill(v.block, this.line);
     this.frames.pop();
     this.mem.stackRelease(mark);
+    // 返した構造体の置き場は、呼んだ側の文が終わるまで残す
+    if (frame.ret !== undefined && isPtr(frame.ret) && f.ty.ret.k === 'struct') {
+      const tmp = this.mem.blocks.get(frame.ret.b);
+      const caller = this.frames[this.frames.length - 1];
+      if (tmp && caller) (caller.temps ??= []).push(tmp);
+    }
     const ret = f.ty.ret;
     if (ret.k === 'void') return undefined;
     if (frame.ret === undefined) {
@@ -253,6 +262,13 @@ class Interp {
         this.step(s.line);
         const frame = this.frames[this.frames.length - 1];
         if (s.e) frame.ret = this.convert(this.eval(s.e), frame.retTy);
+        if (frame.retTy.k === 'struct' && frame.ret !== undefined) {
+          // 構造体を返すときは、関数の変数が消える前に一時的な置き場へ写しておく
+          const size = sizeOf(frame.retTy);
+          const tmp = this.mem.alloc('temp', size, `${frame.fn} の戻り値`, s.line, { viewTy: frame.retTy });
+          this.mem.copy({ b: tmp.id, o: 0 }, frame.ret as Ptr, size, s.line);
+          frame.ret = { b: tmp.id, o: 0 };
+        }
         return RETURN;
       }
       case 'break': return BREAK;
@@ -271,8 +287,16 @@ class Interp {
   }
 
   private step(line: number) {
+    const f = this.frames[this.frames.length - 1];
+    if (f?.temps) this.dropTemps(f);
     this.tick(line);
     this.record(line);
+  }
+
+  private dropTemps(f: Frame) {
+    // 消すのではなく「消えた」印を付ける。残ったポインタで読まれても、分かりやすいエラーにできる
+    for (const b of f.temps ?? []) this.mem.kill(b, this.line);
+    f.temps = undefined;
   }
 
   private declare(d: Declarator) {
@@ -310,6 +334,15 @@ class Interp {
       }
       return;
     }
+    if (ty.k === 'struct' && init.k === 'initlist') {
+      // 書かなかったメンバーは 0 で埋まる(配列と同じ決まり)
+      ty.fields!.forEach((f, i) => {
+        const it = init.items[i];
+        if (it) this.initVar(b, f.ty, it, off + f.offset);
+        else this.zeroFill(b, f.ty, off + f.offset, init.line);
+      });
+      return;
+    }
     const e = init.k === 'initlist' ? init.items[0] : init;
     this.mem.store(p, ty, this.convert(this.eval(e), ty, e), init.line);
   }
@@ -317,6 +350,10 @@ class Interp {
   private zeroFill(b: Block, ty: CType, off: number, line: number) {
     if (ty.k === 'array') {
       for (let i = 0; i < (ty.len ?? 0); i++) this.zeroFill(b, ty.of, off + i * sizeOf(ty.of), line);
+      return;
+    }
+    if (ty.k === 'struct') {
+      for (const f of ty.fields!) this.zeroFill(b, f.ty, off + f.offset, line);
       return;
     }
     this.mem.store({ b: b.id, o: off }, ty, ty.k === 'ptr' ? NULLPTR : 0, line);
@@ -362,6 +399,13 @@ class Interp {
         }
         break;
       case 'str': return { b: this.strBlock(e).id, o: 0 };
+      case 'member': {
+        // x.name なら x の置き場所、p->name なら p の値(指す先)から、メンバーの位置だけずらす
+        const base = this.eval(e.e);
+        if (!isPtr(base)) throw new CError('runtime', `「${describe(e.e)}」はどの構造体も指していません。`, e.line, 0, 'bad-pointer');
+        if (e.arrow) this.mem.hintStruct(base, (decay(this.typeOf(e.e)) as { to: CType }).to);
+        return { b: base.b, o: base.o + e.field!.offset };
+      }
     }
     throw new CError('runtime', 'この式には場所(アドレス)がありません。', e.line);
   }
@@ -395,6 +439,7 @@ class Interp {
       case 'str': return { b: this.strBlock(e).id, o: 0 };
       case 'id':
       case 'index':
+      case 'member':
         return this.load(e);
       case 'sizeof': {
         if (e.t) return sizeOf(e.t);
@@ -773,6 +818,7 @@ function describe(e: Expr): string {
     case 'id': return e.name;
     case 'index': return `${describe(e.a)}[...]`;
     case 'un': return `${e.op}${describe(e.e)}`;
+    case 'member': return `${describe(e.e)}${e.arrow ? '->' : '.'}${e.name}`;
     default: return '式';
   }
 }

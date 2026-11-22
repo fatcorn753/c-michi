@@ -112,6 +112,8 @@
 .mem-cell[data-target] { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
 .mem-cell[data-bad] { background: var(--error-tint); border-color: var(--error-text); }
 .mem-cell[data-ptr] { color: var(--accent-text); }
+/* 構造体の配列は、要素の切れ目に少し間を空ける */
+.mem-cell[data-group-start] { margin-left: var(--space-2); }
 .mem-heap[data-freed] { opacity: 0.55; }
 .mem-heap[data-freed] .mem-name { text-decoration: line-through; }
 .mem-arrows { position: absolute; inset: 0; pointer-events: none; overflow: visible; }

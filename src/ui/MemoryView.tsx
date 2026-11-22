@@ -62,6 +62,7 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
     const p = c.ptr!;
     if (p.blockId === 0) return 'NULL';
     if (p.blockId < 0) return '(どこでもない)';
+    if (p.path) return `→ ${p.path}`;
     const t = names.get(p.blockId);
     if (!t) return c.text;
     if (t.isArray || p.index) return `→ ${t.name}[${p.index ?? 0}]`;
@@ -80,24 +81,27 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
           const changed = prev !== undefined && prevCells.get(key) !== undefined && prevCells.get(key) !== c.text;
           const fresh = prev !== undefined && prevCells.get(key) === undefined && kind === 'var';
           const masked = hideChanges && (changed || fresh);
-          const isBad = bad?.blockId === v.blockId && bad.offset !== undefined && v.cells.length > 0 &&
-            Math.floor(bad.offset / Math.max(1, cellSize(v))) === i;
-          const target = c.ptr && c.ptr.blockId > 0 && !c.ptr.outside && !c.ptr.dead ? `${c.ptr.blockId}:${c.ptr.index ?? 0}` : undefined;
+          const isBad = bad?.blockId === v.blockId && bad.offset !== undefined &&
+            bad.offset >= c.off && bad.offset < c.off + c.size;
+          const target = c.ptr && c.ptr.blockId > 0 && !c.ptr.outside && !c.ptr.dead && c.ptr.cell !== undefined ? `${c.ptr.blockId}:${c.ptr.cell}` : undefined;
+          const label = c.label ?? (v.isArray ? `[${i}]` : undefined);
+          const groupStart = c.group !== undefined && c.group > 0 && v.cells[i - 1]?.group !== c.group;
           return (
             <span
               key={i}
               role="listitem"
               className="mem-cell"
               data-cell={key}
+              data-group-start={groupStart ? '' : undefined}
               data-uninit={!c.init ? '' : undefined}
               data-changed={changed && !masked ? '' : undefined}
               data-bad={isBad ? '' : undefined}
               data-ptr={c.ptr ? '' : undefined}
               data-ptr-to={masked ? undefined : target}
               data-ptr-bad={c.ptr && (c.ptr.dead || c.ptr.outside) ? '1' : undefined}
-              aria-label={`${v.isArray ? `${v.name}[${i}]` : v.name}: ${masked ? '隠しています' : c.init ? (c.ptr ? ptrLabel(c) : c.text) : '未初期化'}`}
+              aria-label={`${v.name}${label ?? ''}: ${masked ? '隠しています' : c.init ? (c.ptr ? ptrLabel(c) : c.text) : '未初期化'}`}
             >
-              {v.isArray && <small>[{i}]</small>}
+              {label !== undefined && <small>{label}</small>}
               {masked ? '?' : c.ptr ? ptrLabel(c) : c.text}
               {!masked && c.ch !== undefined && <small>'{c.ch}'</small>}
               {!masked && c.ptr && (c.ptr.dead || c.ptr.outside) && <small>{c.ptr.dead ? '消えた先' : '範囲外'}</small>}
@@ -134,7 +138,7 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
         {snap.heap.map((h) => (
           <div className="mem-frame mem-heap" key={h.blockId} data-freed={h.freed ? '' : undefined}>
             <div className="mem-frame-name">{h.line} 行目で確保{h.freed ? `・${h.freedLine} 行目で解放済み` : ''}</div>
-            {renderVar({ ...h, name: h.freed ? '解放済み' : `${h.cells.length} 個` }, 'heap')}
+            {renderVar({ ...h, name: h.freed ? '解放済み' : `${h.count} 個` }, 'heap')}
           </div>
         ))}
       </div>
@@ -148,12 +152,4 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
       </svg>
     </div>
   );
-}
-
-function cellSize(v: VarView): number {
-  const t = v.type.replace(/\[.*$/, '').trim();
-  if (t.endsWith('*') || t === 'double' || t === 'long' || t === 'unsigned long') return 8;
-  if (t === 'char' || t === 'unsigned char' || t === 'bool') return 1;
-  if (t === 'short') return 2;
-  return 4;
 }

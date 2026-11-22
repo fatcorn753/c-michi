@@ -5,7 +5,22 @@ export type CType =
   | { k: 'void' }
   | { k: 'ptr'; to: CType }
   | { k: 'array'; of: CType; len: number | null }
-  | { k: 'func'; ret: CType; params: CType[]; variadic: boolean };
+  | { k: 'func'; ret: CType; params: CType[]; variadic: boolean }
+  | StructType;
+
+/** 構造体の型。同じ定義から作った型は同じオブジェクトなので、== で同じ型かを判断できる */
+export interface StructType {
+  k: 'struct';
+  tag: string | null;
+  /** typedef で付けた名前。エラー文や図ではこちらを見せる */
+  alias?: string;
+  /** 中身がまだ決まっていない(struct Node; と書いただけ、または定義の途中)ときは null */
+  fields: Field[] | null;
+  size: number;
+  align: number;
+}
+
+export interface Field { name: string; ty: CType; offset: number }
 
 export const T = {
   char: { k: 'int', size: 1, unsigned: false } as CType,
@@ -30,7 +45,40 @@ export function sizeOf(t: CType): number {
     case 'array': return t.len === null ? 0 : t.len * sizeOf(t.of);
     case 'void': return 1;
     case 'func': return 8;
+    case 'struct': return t.size;
   }
+}
+
+/** 置き場所の境目。構造体のメンバーの間にすき間(パディング)ができる理由 */
+export function alignOf(t: CType): number {
+  switch (t.k) {
+    case 'array': return alignOf(t.of);
+    case 'struct': return t.align;
+    case 'void': return 1;
+    default: return sizeOf(t);
+  }
+}
+
+/** メンバーの並びから、それぞれの位置と全体の大きさを決める(本物の C と同じ規則) */
+export function layoutStruct(st: StructType, fields: { name: string; ty: CType }[]) {
+  let off = 0, align = 1;
+  const out: Field[] = [];
+  for (const f of fields) {
+    const a = alignOf(f.ty);
+    off = Math.ceil(off / a) * a;
+    out.push({ name: f.name, ty: f.ty, offset: off });
+    off += sizeOf(f.ty);
+    align = Math.max(align, a);
+  }
+  st.fields = out;
+  st.align = align;
+  st.size = Math.max(1, Math.ceil(off / align) * align);
+}
+
+/** 中身の決まっていない構造体を含むか(配列の要素も見る) */
+export function isIncomplete(t: CType): boolean {
+  if (t.k === 'array') return isIncomplete(t.of);
+  return t.k === 'struct' && t.fields === null;
 }
 
 export const isInt = (t: CType) => t.k === 'int';
@@ -55,6 +103,7 @@ export function typeName(t: CType): string {
     case 'ptr': return t.to.k === 'func' ? '関数ポインタ' : `${typeName(t.to)} *`;
     case 'array': return `${typeName(t.of)}[${t.len ?? ''}]`;
     case 'func': return `${typeName(t.ret)}(${t.params.map(typeName).join(', ')})`;
+    case 'struct': return t.alias ?? (t.tag ? `struct ${t.tag}` : 'struct { … }');
   }
 }
 
@@ -78,6 +127,7 @@ export function sameType(a: CType, b: CType): boolean {
   if (a.k === 'int' && b.k === 'int') return a.size === b.size && a.unsigned === b.unsigned;
   if (a.k === 'ptr' && b.k === 'ptr') return sameType(a.to, b.to);
   if (a.k === 'array' && b.k === 'array') return sameType(a.of, b.of) && a.len === b.len;
+  if (a.k === 'struct') return a === b;
   return true;
 }
 

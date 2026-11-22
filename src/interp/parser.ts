@@ -2,7 +2,7 @@
 import type { Declarator, Expr, FuncDef, Program, Stmt } from './ast';
 import { CError } from './errors';
 import { lex, type Token } from './lexer';
-import { T, ptrTo, sizeOf, type CType } from './types';
+import { T, layoutStruct, ptrTo, sizeOf, typeName, type CType, type StructType } from './types';
 
 const TYPE_WORDS = new Set(['int', 'char', 'long', 'short', 'double', 'float', 'void', 'unsigned', 'signed', 'const', 'static', 'size_t', 'bool', '_Bool']);
 
@@ -18,6 +18,10 @@ export function parse(src: string): Program {
 
 class Parser {
   private p = 0;
+  /** typedef で付けた型の名前。宣言の始まりを見分けるのに使う */
+  private typedefs = new Map<string, CType>();
+  /** struct のタグ(struct Item の Item)。第 1 版ではスコープを分けず、プログラム全体で 1 つ */
+  private tags = new Map<string, StructType>();
   constructor(private toks: Token[]) {}
 
   private get t(): Token { return this.toks[this.p]; }
@@ -42,13 +46,14 @@ class Parser {
   }
 
   private isTypeStart(tok: Token = this.t): boolean {
+    if (tok.kind === 'id') return this.typedefs.has(tok.text);
     return tok.kind === 'kw' && (TYPE_WORDS.has(tok.text) || tok.text === 'struct');
   }
 
   program(): Program {
     const prog: Program = { funcs: [], globals: [], protos: [] };
     while (this.t.kind !== 'eof') {
-      if (this.is('typedef')) this.fail('typedef はこのサイトの第 1 版では使えません。型名をそのまま書いてください。');
+      if (this.is('typedef')) { this.typedef(); continue; }
       const base = this.baseType();
       if (this.accept(';')) continue;
       const first = this.declarator(base);
@@ -74,8 +79,13 @@ class Parser {
 
   /** 型の指定子の並び(unsigned long など)を 1 つの型にまとめる */
   private baseType(): CType {
+    while (this.accept('const') || this.accept('static')) { /* 読み飛ばす */ }
     const start = this.t;
-    if (this.is('struct')) this.fail('構造体(struct)は、このサイトの第 1 版ではまだ使えません。');
+    if (this.is('struct') || (start.kind === 'id' && this.typedefs.has(start.text))) {
+      const ty = this.is('struct') ? this.structSpec() : (this.next(), this.typedefs.get(start.text)!);
+      while (this.accept('const')) { /* 読み飛ばす */ }
+      return ty;
+    }
     let unsigned = false, signed = false, longs = 0, short = false;
     let base: string | null = null;
     let any = false;
@@ -102,6 +112,66 @@ class Parser {
     if (short) return unsigned ? { k: 'int', size: 2, unsigned: true } : T.short;
     if (longs > 0) return unsigned ? T.ulong : T.long;
     return unsigned ? T.uint : T.int;
+  }
+
+  /** typedef 型 名前; を読む。typedef struct { ... } Item; の形を主に想定する */
+  private typedef() {
+    const kw = this.next();
+    const base = this.baseType();
+    do {
+      const d = this.declarator(base);
+      if (d.init) this.fail('typedef には「=」で値を入れられません。', kw);
+      if (d.vlaLen) this.fail('typedef の配列の大きさは定数で書いてください。', kw);
+      if (this.typedefs.has(d.name)) this.fail(`型の名前「${d.name}」が 2 回 typedef されています。`, kw);
+      this.typedefs.set(d.name, d.ty);
+      // 名前のない構造体に付けた名前は、エラー文や図でその構造体の名前として見せる
+      if (d.ty === base && base.k === 'struct' && !base.alias) base.alias = d.name;
+    } while (this.accept(','));
+    this.expect(';');
+  }
+
+  /** struct タグ { メンバー... } を読む。タグだけ・中身だけのどちらも書ける */
+  private structSpec(): StructType {
+    const kw = this.next();
+    let tag: string | null = null;
+    if (this.t.kind === 'id') tag = this.next().text;
+    else if (!this.is('{')) this.fail('struct の後には、構造体の名前か「{」を書いてください。', kw);
+    let st = tag ? this.tags.get(tag) : undefined;
+    if (!this.is('{')) {
+      // struct Item x; のように名前だけ書いたとき。まだ定義がなければ、中身の決まっていない型として覚えておく
+      if (!st) { st = { k: 'struct', tag, fields: null, size: 0, align: 1 }; this.tags.set(tag!, st); }
+      return st;
+    }
+    if (st?.fields) this.fail(`構造体「struct ${tag}」が 2 回定義されています(同じ名前の構造体は 1 つだけです)。`, kw);
+    if (!st) { st = { k: 'struct', tag, fields: null, size: 0, align: 1 }; if (tag) this.tags.set(tag, st); }
+    const open = this.next();
+    const fields: { name: string; ty: CType }[] = [];
+    while (!this.is('}')) {
+      if (this.t.kind === 'eof') this.fail(`${open.line} 行目の構造体の「{」に対応する「}」がありません。`, open);
+      if (!this.isTypeStart()) this.fail(`構造体の中には「int qty;」のようなメンバーの宣言だけを書けます。「${this.t.text}」は書けません。`);
+      const fb = this.baseType();
+      do {
+        const ftok = this.t;
+        const d = this.declarator(fb);
+        if (d.ty.k === 'func') this.fail('構造体のメンバーに関数は書けません。', ftok);
+        if (d.init) this.fail(`構造体のメンバー「${d.name}」には、定義の中で値を入れられません。変数を作るときに入れてください。`, ftok);
+        if (d.vlaLen || (d.ty.k === 'array' && d.ty.len === null)) this.fail(`構造体のメンバー「${d.name}」の配列の大きさは、定数で書いてください。`, ftok);
+        if (d.ty === st || (d.ty.k === 'array' && d.ty.of === st)) {
+          this.fail(`構造体「${typeName(st)}」の中に、自分自身はそのまま入れられません(大きさが決まらないため)。ポインタ(${typeName(st)} *)にしてください。`, ftok);
+        }
+        let inner: CType = d.ty;
+        while (inner.k === 'array') inner = inner.of;
+        if (inner.k === 'struct' && inner.fields === null) this.fail(`構造体「${typeName(inner)}」は中身がまだ決まっていないので、メンバーにできません。先に定義を書いてください。`, ftok);
+        if (inner.k === 'void') this.fail(`構造体のメンバー「${d.name}」を void 型にはできません。`, ftok);
+        if (fields.some((f) => f.name === d.name)) this.fail(`構造体のメンバー「${d.name}」が 2 回宣言されています。`, ftok);
+        fields.push({ name: d.name, ty: d.ty });
+      } while (this.accept(','));
+      this.expect(';');
+    }
+    this.next();
+    if (fields.length === 0) this.fail('構造体には、メンバーを 1 つ以上書いてください。', open);
+    layoutStruct(st, fields);
+    return st;
   }
 
   private declarator(base: CType): Declarator & { params?: Declarator[] } {
@@ -215,8 +285,11 @@ class Parser {
     const tok = this.t;
     const at = { line: tok.line, col: tok.col };
     if (this.is('{')) return this.block();
+    if (this.is('typedef')) { this.typedef(); return { k: 'empty', ...at }; }
     if (this.isTypeStart()) {
       const base = this.baseType();
+      // struct Item { ... }; のように型の定義だけを書いた文
+      if (this.accept(';')) return { k: 'empty', ...at };
       const decls: Declarator[] = [];
       do {
         const d = this.declarator(base);
@@ -394,7 +467,11 @@ class Parser {
         this.next();
         e = { k: 'incdec', op: tok.text as '++' | '--', prefix: false, e, line: tok.line, col: tok.col };
       } else if (this.is('.') || this.is('->')) {
-        this.fail('構造体のメンバー(. や ->)は、このサイトの第 1 版ではまだ使えません。');
+        this.next();
+        const name = this.t;
+        if (name.kind !== 'id') this.fail(`「${tok.text}」の後には、メンバーの名前を書いてください。`);
+        this.next();
+        e = { k: 'member', e, name: name.text, arrow: tok.text === '->', line: tok.line, col: tok.col };
       } else return e;
     }
   }

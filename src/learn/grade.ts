@@ -102,10 +102,14 @@ export function traceRows(p: Problem & { type: 'trace' }, max = 8): string[][] {
   for (const s of r.trace) {
     if (s.line !== p.line || s.event) continue;
     const top = s.frames[s.frames.length - 1];
-    rows.push(p.vars.map((name) => {
+    rows.push(p.vars.map((full) => {
+      // a.qty や s[1].qty のように、構造体のメンバーも指定できる
+      const m = full.match(/^([A-Za-z_]\w*)(.*)$/);
+      const name = m ? m[1] : full, label = m?.[2] || undefined;
       const v = top?.vars.find((x) => x.name === name) ?? s.globals.find((x) => x.name === name);
       if (!v) return '—';
-      const c = v.cells[0];
+      const c = label ? v.cells.find((x) => x.label === label) : v.cells[0];
+      if (!c) return '—';
       return c.init ? c.text : '?';
     }));
     if (rows.length >= max) break;

@@ -3,6 +3,7 @@ import type { Course } from './types';
 import { VARS, COND, LOOP } from './main1';
 import { ARRAY, FUNC, PTR } from './main2';
 import { PROJECT_PC } from './project';
+import { ZAIKO } from './zaiko';
 
 export { KCS } from './kcs';
 export { DIAG } from './diag';
@@ -15,4 +16,4 @@ export const MAIN: Course = {
 };
 
 /** 先頭が本編。作品コースは利用者が選んだ系統のものを見せる */
-export const COURSES: Course[] = [MAIN, PROJECT_PC];
+export const COURSES: Course[] = [MAIN, PROJECT_PC, ZAIKO];

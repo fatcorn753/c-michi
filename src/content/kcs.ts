@@ -26,4 +26,8 @@ export const KCS: KC[] = [
   { id: 'state', label: '状態を覚える変数' },
   { id: 'fgets', label: 'fgets で 1 行ずつ読む' },
   { id: 'strsearch', label: '文字列の中を探す' },
+  { id: 'printfwidth', label: '幅をそろえた printf(%-10s や %5d)', confusable: ['printf'] },
+  { id: 'cmdloop', label: 'コマンドを読んで動きを分ける繰り返し' },
+  { id: 'struct', label: '構造体のメンバーと、代入のコピー', confusable: ['byvalue'] },
+  { id: 'structptr', label: '構造体のポインタと ->', confusable: ['struct', 'ptrparam'] },
 ];

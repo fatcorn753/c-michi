@@ -32,7 +32,7 @@ export function Home() {
         <div className="track-options">
           <button className="choice" type="button" onClick={() => store.update(() => ({ track: 'pc' }))}>
             <Terminal {...ic} />
-            <span><strong>パソコンで動く道具</strong><br /><span className="small muted">文字数を数える wc や、文字列を探す grep の小さな版を作ります。</span></span>
+            <span><strong>パソコンで動く道具</strong><br /><span className="small muted">文字数を数える wc や文字列を探す grep の小さな版、コマンドで在庫を出し入れする在庫管理ツールを作ります。</span></span>
           </button>
           <button className="choice" type="button" onClick={() => store.update(() => ({ track: 'mcu' }))}>
             <Cpu {...ic} />

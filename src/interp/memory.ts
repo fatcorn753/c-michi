@@ -9,7 +9,8 @@ export const NULLPTR: Ptr = { b: 0, o: 0 };
 export const STDIN_PTR: Ptr = { b: -2, o: 0 };
 export const isPtr = (v: Value): v is Ptr => typeof v === 'object';
 
-export type BlockKind = 'stack' | 'heap' | 'global' | 'str';
+/** temp は関数が返した構造体の一時的な置き場。図には出さない */
+export type BlockKind = 'stack' | 'heap' | 'global' | 'str' | 'temp';
 
 export interface Block {
   id: number;
@@ -32,7 +33,7 @@ export interface Block {
   fn?: string;
 }
 
-const BASES: Record<BlockKind, number> = { str: 0x402000, global: 0x404000, heap: 0x5a5a1000, stack: 0x7ffc8000 };
+const BASES: Record<BlockKind, number> = { str: 0x402000, global: 0x404000, temp: 0x10000000, heap: 0x5a5a1000, stack: 0x7ffc8000 };
 
 export class Memory {
   blocks = new Map<number, Block>();
@@ -111,6 +112,9 @@ export class Memory {
   load(p: Ptr, ty: CType, line: number, what = ''): Value {
     const size = sizeOf(ty);
     const b = this.check(p, size, line, false, what);
+    // 構造体の値は、置いてある場所で表す(代入や引数で渡すときに中身を丸ごと写す)。
+    // メンバーの一部が未初期化でも写すこと自体は C でも許されるので、ここでは調べない
+    if (ty.k === 'struct') return p;
     for (let i = 0; i < size; i++) {
       if (!b.init[p.o + i]) {
         const name = b.kind === 'heap' ? `malloc で確保した領域(${b.line} 行目)` : `変数「${b.name}」`;
@@ -130,12 +134,18 @@ export class Memory {
 
   store(p: Ptr, ty: CType, v: Value, line: number) {
     const size = sizeOf(ty);
+    if (ty.k === 'struct') {
+      if (!isPtr(v)) throw new CError('runtime', '構造体ではない値を構造体に入れようとしました。', line);
+      this.copy(p, v, size, line);
+      return;
+    }
     const b = this.check(p, size, line, true);
     this.clearPtrs(b, p.o, size);
     if (ty.k === 'ptr') {
       const q = isPtr(v) ? v : this.fromAddr(v);
       this.writeInt(b, p.o, 8, this.addr(q));
       if (q.b !== 0) b.ptrs.set(p.o, q);
+      if (ty.to.k === 'struct' && q.b > 0) this.hintStruct(q, ty.to);
     } else if (ty.k === 'double') {
       new DataView(b.bytes.buffer).setFloat64(p.o, isPtr(v) ? this.addr(v) : v, true);
     } else if (ty.k === 'int') {
@@ -143,6 +153,27 @@ export class Memory {
     }
     b.init.fill(1, p.o, p.o + size);
     if (!b.viewTy && (b.kind === 'heap')) b.viewTy = ty;
+  }
+
+  /** バイト列を、初期化の印とポインタの行き先ごと写す(構造体の代入・memcpy) */
+  copy(dst: Ptr, src: Ptr, size: number, line: number) {
+    const sb = this.check(src, size, line, false), db = this.check(dst, size, line, true);
+    // 同じ場所どうし(a = a)でも壊れないよう、先に写し取る
+    const bytes = sb.bytes.slice(src.o, src.o + size), init = sb.init.slice(src.o, src.o + size);
+    const ptrs = [...sb.ptrs].filter(([k]) => k >= src.o && k + 8 <= src.o + size);
+    this.clearPtrs(db, dst.o, size);
+    db.bytes.set(bytes, dst.o);
+    db.init.set(init, dst.o);
+    for (const [k, q] of ptrs) db.ptrs.set(dst.o + (k - src.o), q);
+  }
+
+  /**
+   * malloc した領域を構造体のポインタで指したら、図ではその構造体の並びとして見せる。
+   * メンバーへの最初の書き込み(int など)で見せ方が決まってしまうのを防ぐ
+   */
+  hintStruct(q: Ptr, st: CType) {
+    const tb = this.blocks.get(q.b);
+    if (tb && tb.kind === 'heap' && tb.viewTy?.k !== 'struct' && q.o % sizeOf(st) === 0) tb.viewTy = st;
   }
 
   private clearPtrs(b: Block, o: number, size: number) {
