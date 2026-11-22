@@ -1,4 +1,5 @@
 // 構文木をそのまま実行するインタプリタ。1 文ごとに歩数を数え、必要ならメモリの様子を記録する
+import { decodedLength, fromBytes, toBytes } from './bytes';
 import type { Declarator, Expr, FuncDef, Stmt, Sym } from './ast';
 import { CError } from './errors';
 import { Memory, NULLPTR, STDIN_PTR, isPtr, type Block, type Ptr, type Value } from './memory';
@@ -71,9 +72,11 @@ export function run(src: string, opts: RunOptions = {}): RunResult {
     }
   }
   if (interp) {
-    res.stdout = interp.out;
+    res.stdout = fromBytes(interp.out);
     res.steps = interp.steps;
     res.trace = interp.trace;
+    // 記録した出力の位置はバイト数なので、戻した文字列での位置に直す
+    if (res.stdout.length !== interp.out.length) for (const t of res.trace) t.out = decodedLength(interp.out, t.out);
     if (res.ok) {
       for (const b of interp.mem.blocks.values()) if (b.kind === 'heap' && b.alive) res.leaks.push({ line: b.line, size: b.size });
     }
@@ -97,7 +100,7 @@ class Interp {
   private seed = 1;
 
   constructor(private opts: RunOptions, private globalSyms: Sym[]) {
-    this.stdin = opts.stdin ?? '';
+    this.stdin = toBytes(opts.stdin ?? '');
     this.maxSteps = opts.maxSteps ?? 500_000;
   }
 
@@ -366,7 +369,8 @@ class Interp {
   private strBlock(e: Expr & { k: 'str' }): Block {
     let b = this.strBlocks.get(e);
     if (!b) {
-      b = this.mem.alloc('str', e.v.length + 1, `"${e.v.length > 12 ? e.v.slice(0, 12) + '…' : e.v}"`, e.line, { zero: true, viewTy: T.char });
+      const label = fromBytes(e.v);
+      b = this.mem.alloc('str', e.v.length + 1, `"${label.length > 12 ? label.slice(0, 12) + '…' : label}"`, e.line, { zero: true, viewTy: T.char });
       for (let i = 0; i < e.v.length; i++) b.bytes[i] = e.v.charCodeAt(i) & 0xff;
       b.readonly = true;
       this.strBlocks.set(e, b);

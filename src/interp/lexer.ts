@@ -1,5 +1,6 @@
 // C サブセットの字句解析。プリプロセッサは #include の確認と、単純な #define 定数だけを扱う。
 import { CError } from './errors';
+import { toBytes } from './bytes';
 
 export type TokKind = 'num' | 'float' | 'char' | 'str' | 'id' | 'kw' | 'op' | 'eof';
 export interface Token {
@@ -141,7 +142,7 @@ export function lex(src: string): Token[] {
       // 隣り合う文字列リテラルは連結する
       const prev = toks[toks.length - 1];
       if (prev && prev.kind === 'str') { prev.value = (prev.value as string) + s; prev.text += s; continue; }
-      toks.push({ kind: 'str', text: s, value: s, line: sl, col: sc });
+      toks.push({ kind: 'str', text: s, value: toBytes(s), line: sl, col: sc });
       continue;
     }
     const op = OPS.find((o) => src.startsWith(o, i));

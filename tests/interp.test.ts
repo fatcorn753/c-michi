@@ -120,3 +120,23 @@ describe('再帰で呼び出し後に引数を読む', () => {
     expect(r.stdout).toBe('10\n');
   });
 });
+
+describe('日本語の文字列', () => {
+  const P = (body: string) => `#include <stdio.h>\n#include <string.h>\nint main(void) {\n${body}\n  return 0;\n}\n`;
+  it('printf の書式に日本語を書ける', () => {
+    expect(run(P('printf("%d の 2 乗は %d\\n", 3, 9);')).stdout).toBe('3 の 2 乗は 9\n');
+  });
+  it('日本語は UTF-8 のバイト数になる', () => {
+    expect(run(P('printf("%d\\n", (int)strlen("あい"));')).stdout).toBe('6\n');
+  });
+  it('入力の日本語をそのまま出せる', () => {
+    const r = run(P('char s[64];\n  fgets(s, 64, stdin);\n  printf("[%s]", s);'), { stdin: '苔むす\n' });
+    expect(r.stdout).toBe('[苔むす\n]');
+  });
+  it('1 行ずつの出力の位置が文字単位になる', () => {
+    const r = run(P('printf("あ");\n  printf("い");'), { trace: true });
+    const outs = r.trace.map((t) => r.stdout.slice(0, t.out));
+    expect(outs).toContain('あ');
+    expect(outs[outs.length - 1]).toBe('あい');
+  });
+});

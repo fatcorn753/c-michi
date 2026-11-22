@@ -1,4 +1,5 @@
 // 名前の解決と型の計算。本物のコンパイラが出す警告のうち、初学者がつまずくものを日本語で出す
+import { fromBytes } from './bytes';
 import type { Declarator, Expr, FuncDef, Program, Stmt, Sym } from './ast';
 import { CError } from './errors';
 import {
@@ -231,8 +232,8 @@ class Sema {
     if (ty.k === 'array') {
       if (init.k === 'str') {
         if (!(ty.of.k === 'int' && ty.of.size === 1)) this.err(init, '文字列で初期化できるのは char の配列だけです。');
-        if (ty.len !== null && init.v.length > ty.len) this.err(init, `文字列「${init.v}」(${init.v.length} 文字)は、配列「${d.name}」(${ty.len} バイト)に入りません。`);
-        if (ty.len !== null && init.v.length === ty.len) this.warn(init.line, `文字列「${init.v}」を入れると、終わりの印 '\\0' の入る場所が残りません。配列を 1 つ大きくしてください。`);
+        if (ty.len !== null && init.v.length > ty.len) this.err(init, `文字列「${fromBytes(init.v)}」(${init.v.length} バイト)は、配列「${d.name}」(${ty.len} バイト)に入りません。`);
+        if (ty.len !== null && init.v.length === ty.len) this.warn(init.line, `文字列「${fromBytes(init.v)}」を入れると、終わりの印 '\\0' の入る場所が残りません。配列を 1 つ大きくしてください。`);
         init.ty = ty;
         return;
       }
