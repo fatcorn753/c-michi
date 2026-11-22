@@ -3,7 +3,7 @@ import { EditorState, StateEffect, StateField, RangeSetBuilder } from '@codemirr
 import { EditorView, Decoration, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, type DecorationSet } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { cpp } from '@codemirror/lang-cpp';
-import { bracketMatching, indentOnInput, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
+import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 
 const setErrorLine = StateEffect.define<number | null>();
@@ -47,6 +47,8 @@ export function CodeEditor({ value, onChange, label, errorLine, onRun }: Props) 
       state: EditorState.create({
         doc: value,
         extensions: [
+          // 教材のコードと同じ 4 文字の字下げにする
+          indentUnit.of('    '),
           lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(),
           bracketMatching(), closeBrackets(), cpp(), syntaxHighlighting(defaultHighlightStyle), errorLineField,
           EditorState.tabSize.of(4),

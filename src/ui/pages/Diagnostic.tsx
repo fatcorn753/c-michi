@@ -28,7 +28,8 @@ export function Diagnostic({ kind }: { kind: 'diag' | 'post' }) {
       });
       start = firstGap?.id ?? main.units[main.units.length - 1].id;
       const kc = { ...store.get().kc };
-      for (const [k, [ok, n]] of Object.entries(byKc)) kc[k] = { p: ok === n ? 0.6 : 0.1, attempts: 0, correct: 0, last: Date.now() };
+      // 診断は出発点を決めるための初期値。すでに問題を解いて推定した習得度は上書きしない
+      for (const [k, [ok, n]] of Object.entries(byKc)) if (!kc[k]?.attempts) kc[k] = { p: ok === n ? 0.6 : 0.1, attempts: 0, correct: 0, last: Date.now() };
       store.update((s) => ({ tests: [...s.tests, rec], startUnit: start!, kc }));
     } else {
       store.update((s) => ({ tests: [...s.tests, rec] }));
