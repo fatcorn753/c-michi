@@ -24,7 +24,7 @@ export function CheckPage({ courseId, unitId }: { courseId: string; unitId: stri
       <div className="page page-narrow">
         <h1>確認テストの結果</h1>
         <div className="td-stats"><div className="td-stat"><span className="td-stat-label">正答率</span><span className="td-stat-value">{score}<span className="td-stat-unit">%</span></span></div></div>
-        <p>{pass ? '合格です。次の単元が開きました。' : `合格は ${PASS}% 以上です。間違えた内容を見直してから、もう一度受けてください。問題の数字は毎回変わります。`}</p>
+        <p>{pass ? (nextUnit ? '合格です。次の単元が開きました。' : '合格です。このコースの単元をすべて終えました。') : `合格は ${PASS}% 以上です。間違えた内容を見直してから、もう一度受けてください。問題の数字は毎回変わります。`}</p>
         {weak.length > 0 && <div className="prose"><p>見直すとよい内容:</p><ul>{weak.map((k) => <li key={k}>{kcLabel(k)}</li>)}</ul></div>}
         <div className="row row-end">
           {!pass && <a className="td-btn" href={`#/learn/${courseId}/${unitId}`}>単元を見直す</a>}
