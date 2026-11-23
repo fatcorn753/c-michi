@@ -4,7 +4,7 @@ import type { Declarator, Expr, FuncDef, Stmt, Sym } from './ast';
 import { CError } from './errors';
 import { Memory, NULLPTR, STDIN_PTR, isPtr, type Block, type Ptr, type Value } from './memory';
 import { parse } from './parser';
-import { check, type Warning } from './sema';
+import { check, literalFormat, type Warning } from './sema';
 import { formatPrintf } from './format';
 import { snapshot, type Snapshot } from './snapshot';
 import { T, arithResult, decay, intRange, isInt, ptrTo, sizeOf, typeName, wrapInt, type CType } from './types';
@@ -627,10 +627,19 @@ class Interp {
     switch (e.name) {
       case 'printf': {
         const fmt = this.str(a[0], L, 'printf');
-        const s = formatPrintf(fmt, a.slice(1), e.args.slice(1).map((x) => decay(x.ty!)), {
-          str: (p) => this.str(p, L, 'printf の %s'),
-          addr: (p) => this.mem.addr(p),
-        }, L);
+        let s: string;
+        try {
+          s = formatPrintf(fmt, a.slice(1), e.args.slice(1).map((x) => decay(x.ty!)), {
+            str: (p) => this.str(p, L, 'printf の %s'),
+            addr: (p) => this.mem.addr(p),
+          }, L);
+        } catch (err) {
+          // 書式が文字列リテラルでないなら、入力などに含まれた % が書式として読まれた(書式文字列の脆弱性)
+          if (err instanceof CError && err.code === 'other' && !literalFormat(e.args[0])) {
+            throw new CError('runtime', `${err.message}書式に使った文字列の中の % が、書式の指定として読まれました(書式文字列の脆弱性)。本物の C では、ここでメモリの中身が勝手に表示されます。文字列を出すだけなら printf("%s", 文字列) と書いてください。`, L, 0, 'other');
+          }
+          throw err;
+        }
         this.emit(s, L);
         return s.length;
       }

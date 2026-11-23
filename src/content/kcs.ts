@@ -30,4 +30,7 @@ export const KCS: KC[] = [
   { id: 'cmdloop', label: 'コマンドを読んで動きを分ける繰り返し' },
   { id: 'struct', label: '構造体のメンバーと、代入のコピー', confusable: ['byvalue'] },
   { id: 'structptr', label: '構造体のポインタと ->', confusable: ['struct', 'ptrparam'] },
+  { id: 'overflow', label: '書き込み先の大きさを守る(あふれの防止)', confusable: ['bounds', 'string'] },
+  { id: 'dangling', label: '解放した領域や消えた変数を使わない', confusable: ['malloc'] },
+  { id: 'fmtstr', label: '入力を printf の書式にしない', confusable: ['printf'] },
 ];

@@ -194,3 +194,24 @@ describe('構造体の図', () => {
     expect(h.cells[0]).toMatchObject({ label: '[0].name', init: false });
   });
 });
+
+describe('メモリ安全コースで使う動き', () => {
+  const user = 'typedef struct { char name[8]; int admin; } User;';
+  it('構造体の中のあふれは止まらず、隣のメンバーを書き換える(本物の C と同じ)', () => {
+    expect(out(main('User u; u.admin = 0; strcpy(u.name, "aaaaaaaaA"); printf("%d\\n", u.admin);', user))).toBe('65\n');
+  });
+  it('構造体全体をはみ出すあふれは止める', () => {
+    expect(err(main('User u; u.admin = 0; strcpy(u.name, "aaaaaaaaaaaaaaaa");', user)).code).toBe('out-of-bounds');
+  });
+  it('printf の書式に変数を直接渡すと警告する', () => {
+    const r = run(main('char s[8] = "hi"; printf(s);'));
+    expect(r.warnings.map((w) => w.msg).join()).toContain('printf("%s", s)');
+  });
+  it('書式がリテラルだけでできていれば警告しない', () => {
+    expect(run(main('int ok = 1; printf(ok ? "yes\\n" : "no\\n"); printf("hi\\n");')).warnings).toEqual([]);
+  });
+  it('入力の % が書式として読まれたら、書式文字列の脆弱性として知らせる', () => {
+    const e = err(main('char s[32]; fgets(s, sizeof s, stdin); printf(s);'), '%d\n');
+    expect(e.message).toContain('書式文字列の脆弱性');
+  });
+});

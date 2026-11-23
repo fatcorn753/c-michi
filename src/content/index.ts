@@ -4,6 +4,7 @@ import { VARS, COND, LOOP } from './main1';
 import { ARRAY, FUNC, PTR } from './main2';
 import { PROJECT_PC } from './project';
 import { ZAIKO } from './zaiko';
+import { MEMSAFE } from './memsafe';
 
 export { KCS } from './kcs';
 export { DIAG } from './diag';
@@ -16,4 +17,4 @@ export const MAIN: Course = {
 };
 
 /** 先頭が本編。作品コースは利用者が選んだ系統のものを見せる */
-export const COURSES: Course[] = [MAIN, PROJECT_PC, ZAIKO];
+export const COURSES: Course[] = [MAIN, PROJECT_PC, ZAIKO, MEMSAFE];

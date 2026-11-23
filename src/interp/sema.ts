@@ -518,6 +518,10 @@ class Sema {
       return decay(t);
     });
     if ((e.name === 'printf' || e.name === 'scanf') && e.args[0]?.k === 'str') this.checkFormat(e, e.args[0].v, argTys.slice(1));
+    // gcc の -Wformat-security と同じ条件。入力をそのまま書式にすると、入力の % が書式として読まれる
+    if (e.name === 'printf' && e.args.length === 1 && !literalFormat(e.args[0])) {
+      this.warn(e.line, `printf の書式に「${exprText(e.args[0])}」を直接渡しています。中に % があると書式として読まれます。文字列を出すだけなら printf("%s", ${exprText(e.args[0])}) と書いてください。`);
+    }
     if (user && !user.fn && !this.prog.funcs.some((f) => f.name === e.name)) {
       this.err(e, `関数「${e.name}」は宣言だけされていて、中身(定義)がありません。`);
     }
@@ -573,6 +577,13 @@ class Sema {
 
 function isConstTrue(e: Expr): boolean {
   return e.k === 'num' && e.v !== 0;
+}
+
+/** 書式が自分で書いた文字列リテラルだけでできているか(c ? "a" : "b" も含む) */
+export function literalFormat(e: Expr): boolean {
+  if (e.k === 'str') return true;
+  if (e.k === 'cond') return literalFormat(e.a) && literalFormat(e.b);
+  return false;
 }
 
 export function exprText(e: Expr): string {

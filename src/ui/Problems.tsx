@@ -60,7 +60,7 @@ function Verdict({ ok, title, children }: { ok: boolean; title?: string; childre
 
 function Explain({ text }: { text?: string }) {
   if (!text) return null;
-  return <div className="prose small"><p>{text}</p></div>;
+  return <div className="prose small"><p><Inline text={text} /></p></div>;
 }
 
 // ───── 出力の予測 ─────
