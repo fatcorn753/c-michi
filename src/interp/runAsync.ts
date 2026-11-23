@@ -4,7 +4,7 @@ let current: Worker | null = null;
 let settle: ((r: RunResult) => void) | null = null;
 
 const stopped = (message: string): RunResult => ({
-  ok: false, stdout: '', exitCode: null, warnings: [], leaks: [], steps: 0, trace: [],
+  ok: false, stdout: '', exitCode: null, warnings: [], leaks: [], unclosed: [], files: {}, steps: 0, trace: [],
   error: { kind: 'limit', message, line: 0, col: 0, code: 'step-limit' },
 });
 

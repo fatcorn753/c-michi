@@ -31,8 +31,12 @@ export function compareOutput(got: string, want: string): 'same' | 'format' | 'd
 
 export interface TestResult {
   stdin?: string;
+  /** テストの前に置いたファイル */
+  files?: Record<string, string>;
   want: string;
   got: string;
+  /** 中身が違ったファイル(参照解の中身と、学習者のプログラムが残した中身) */
+  badFile?: { name: string; want: string; got?: string };
   verdict: 'same' | 'format' | 'different' | 'error';
   run: RunResult;
   hidden?: boolean;
@@ -47,30 +51,42 @@ export interface Grade {
   message?: string;
 }
 
-const refCache = new Map<string, string>();
+interface Expected { out: string; files: Record<string, string> }
+const refCache = new Map<string, Expected>();
 
-function expected(ref: string, t: TestCase): string {
-  if (t.expect !== undefined) return t.expect;
-  const key = ref + '\u0000' + (t.stdin ?? '');
+function expected(ref: string, t: TestCase): Expected {
+  const key = ref + '\u0000' + (t.stdin ?? '') + '\u0000' + JSON.stringify(t.files ?? {});
   let v = refCache.get(key);
   if (v === undefined) {
-    const r = run(ref, { stdin: t.stdin });
+    const r = run(ref, { stdin: t.stdin, files: t.files });
     if (r.error) throw new Error(`参照解が実行できません: ${r.error.message}`);
-    v = r.stdout;
+    v = { out: r.stdout, files: r.files };
     refCache.set(key, v);
   }
-  return v;
+  return t.expect !== undefined ? { ...v, out: t.expect } : v;
 }
+
+const RANK = { same: 0, format: 1, different: 2 } as const;
 
 export function runTests(code: string, ref: string, tests: TestCase[], noLeak = false): Grade {
   const results: TestResult[] = tests.map((t) => {
     const want = expected(ref, t);
-    const r = run(code, { stdin: t.stdin, maxSteps: 300_000 });
-    const verdict = r.error ? 'error' : compareOutput(r.stdout, want);
-    return { stdin: t.stdin, want, got: r.stdout, verdict, run: r, hidden: t.hidden };
+    const r = run(code, { stdin: t.stdin, files: t.files, maxSteps: 300_000 });
+    let verdict: TestResult['verdict'] = r.error ? 'error' : compareOutput(r.stdout, want.out);
+    let badFile: TestResult['badFile'];
+    // ファイルを扱う問題は、終わった時点のファイルの中身も参照解と比べる
+    if (!r.error) {
+      for (const [name, w] of Object.entries(want.files)) {
+        const g = r.files[name];
+        const v = g === undefined ? 'different' : compareOutput(g, w);
+        if (v !== 'same' && !badFile && v === 'different') badFile = { name, want: w, got: g };
+        if (RANK[v] > RANK[verdict as keyof typeof RANK]) verdict = v;
+      }
+    }
+    return { stdin: t.stdin, files: t.files, want: want.out, got: r.stdout, badFile, verdict, run: r, hidden: t.hidden };
   });
   const passed = results.every((t) => t.verdict === 'same' || t.verdict === 'format');
-  const leak = noLeak && results.some((t) => t.run.leaks.length > 0);
+  const leak = noLeak && results.some((t) => t.run.leaks.length > 0 || t.run.unclosed.length > 0);
   return {
     ok: passed && !leak,
     formatOnly: passed && results.some((t) => t.verdict === 'format'),
@@ -97,7 +113,7 @@ export function fillBlanks(code: string, answers: string[]): string {
 
 /** トレース表の正解。指定した行に来た時点(その行を実行する前)の変数の値を、来た順に並べる */
 export function traceRows(p: Problem & { type: 'trace' }, max = 8): string[][] {
-  const r = run(p.code, { stdin: p.stdin, trace: true });
+  const r = run(p.code, { stdin: p.stdin, files: p.files, trace: true });
   const rows: string[][] = [];
   for (const s of r.trace) {
     if (s.line !== p.line || s.event) continue;

@@ -32,5 +32,8 @@ export const KCS: KC[] = [
   { id: 'structptr', label: '構造体のポインタと ->', confusable: ['struct', 'ptrparam'] },
   { id: 'overflow', label: '書き込み先の大きさを守る(あふれの防止)', confusable: ['bounds', 'string'] },
   { id: 'dangling', label: '解放した領域や消えた変数を使わない', confusable: ['malloc'] },
+  { id: 'linsearch', label: '名前で探して位置を返す(見つからなければ -1)', confusable: ['array'] },
+  { id: 'realloc', label: 'realloc で配列を広げる', confusable: ['malloc'] },
+  { id: 'fileio', label: 'fopen・fprintf・fscanf・fclose でファイルを読み書きする', confusable: ['fgets'] },
   { id: 'fmtstr', label: '入力を printf の書式にしない', confusable: ['printf'] },
 ];

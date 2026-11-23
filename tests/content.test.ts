@@ -7,11 +7,11 @@ import { run } from '../src/interp/interp';
 import { instantiate, referenceCode, runTests, traceRows } from '../src/learn/grade';
 
 const problems: Problem[] = [...DIAG];
-const reads: { title: string; code: string; stdin?: string }[] = [];
+const reads: { title: string; code: string; stdin?: string; files?: Record<string, string> }[] = [];
 for (const c of COURSES) for (const u of c.units) {
   for (const l of u.lessons) for (const s of l.steps) {
     if (s.kind === 'problem') problems.push(s.problem);
-    else if (s.example) reads.push({ title: `${u.id}/${s.title}`, code: s.example, stdin: s.stdin });
+    else if (s.example) reads.push({ title: `${u.id}/${s.title}`, code: s.example, stdin: s.stdin, files: s.files });
   }
   problems.push(...u.check);
 }
@@ -40,7 +40,7 @@ describe('教材の形', () => {
 describe('例題が動く', () => {
   for (const ex of [...reads, ...EXAMPLES.filter((e) => !e.title.includes('誤り'))]) {
     it(ex.title, () => {
-      const r = run(ex.code, { stdin: ex.stdin });
+      const r = run(ex.code, { stdin: ex.stdin, files: 'files' in ex ? (ex.files as Record<string, string> | undefined) : undefined });
       expect(r.error, JSON.stringify(r.error)).toBeUndefined();
       expect(r.stdout.length).toBeGreaterThan(0);
       expect(r.warnings).toEqual([]);
@@ -62,7 +62,7 @@ describe('問題が成り立つ', () => {
         expect(JSON.stringify(p), '置き換え残り').not.toMatch(/\$[a-z]\b/);
         switch (p.type) {
           case 'predict': {
-            const r = run(p.code, { stdin: p.stdin });
+            const r = run(p.code, { stdin: p.stdin, files: p.files });
             expect(r.error, `${p.id} ${JSON.stringify(r.error)}`).toBeUndefined();
             expect(r.stdout.length).toBeGreaterThan(0);
             expect(r.warnings, p.id).toEqual([]);
@@ -77,7 +77,7 @@ describe('問題が成り立つ', () => {
             break;
           }
           case 'trace': {
-            const r = run(p.code, { stdin: p.stdin });
+            const r = run(p.code, { stdin: p.stdin, files: p.files });
             expect(r.error, JSON.stringify(r.error)).toBeUndefined();
             const rows = traceRows(p);
             expect(rows.length, p.id).toBeGreaterThan(0);
@@ -88,10 +88,11 @@ describe('問題が成り立つ', () => {
             const ref = referenceCode(p);
             const g = runTests(ref, ref, p.tests, p.type === 'write' && !!p.noLeak);
             expect(g.ok, `${p.id} ${JSON.stringify(g).slice(0, 600)}`).toBe(true);
-            const r = run(ref, { stdin: p.tests[0].stdin });
+            const r = run(ref, { stdin: p.tests[0].stdin, files: p.tests[0].files });
             expect(r.warnings, p.id).toEqual([]);
+            expect(r.unclosed, `${p.id} 参照解のファイルの閉じ忘れ`).toEqual([]);
             if (p.type === 'write') {
-              const s = run(p.starter, { stdin: p.tests[0].stdin });
+              const s = run(p.starter, { stdin: p.tests[0].stdin, files: p.tests[0].files });
               expect(s.error?.kind, `${p.id} 書き始め ${JSON.stringify(s.error)}`).not.toBe('compile');
               // 書き始めのままでは合格しない
               expect(runTests(p.starter, ref, p.tests, !!p.noLeak).ok, p.id).toBe(false);

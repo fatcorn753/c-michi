@@ -61,6 +61,7 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
   const ptrLabel = (c: CellView): string => {
     const p = c.ptr!;
     if (p.blockId === 0) return 'NULL';
+    if (p.file) return `→ ${p.file.name}${p.file.open ? '' : '(閉じた)'}`;
     if (p.blockId < 0) return '(どこでもない)';
     if (p.path) return `→ ${p.path}`;
     const t = names.get(p.blockId);
@@ -141,6 +142,17 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
             {renderVar({ ...h, name: h.freed ? '解放済み' : `${h.count} 個` }, 'heap')}
           </div>
         ))}
+        {snap.files.length > 0 && (
+          <>
+            <h3>ファイル</h3>
+            {snap.files.map((f) => (
+              <div className="mem-frame" key={f.name}>
+                <div className="mem-frame-name">{f.name}{f.open ? `(開いている・"${f.mode}")` : ''}</div>
+                <pre className="output">{f.text || '(空)'}</pre>
+              </div>
+            ))}
+          </>
+        )}
       </div>
       <svg className="mem-arrows" aria-hidden="true">
         <defs>

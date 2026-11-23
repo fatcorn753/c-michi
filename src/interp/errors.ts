@@ -4,7 +4,7 @@ export type ErrorKind = 'compile' | 'runtime' | 'limit';
 /** 実行時エラーの種類。解説と、復習で弱点を数えるのに使う */
 export type RuntimeCode =
   | 'out-of-bounds' | 'use-after-free' | 'double-free' | 'bad-free' | 'uninit' | 'null-deref'
-  | 'div-zero' | 'overflow' | 'stack-overflow' | 'step-limit' | 'bad-pointer' | 'no-input' | 'other';
+  | 'bad-file' | 'div-zero' | 'overflow' | 'stack-overflow' | 'step-limit' | 'bad-pointer' | 'no-input' | 'other';
 
 export class CError extends Error {
   constructor(

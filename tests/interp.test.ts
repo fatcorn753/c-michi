@@ -215,3 +215,34 @@ describe('メモリ安全コースで使う動き', () => {
     expect(e.message).toContain('書式文字列の脆弱性');
   });
 });
+
+describe('ファイル入出力', () => {
+  const runF = (body: string, files?: Record<string, string>) => run(main(body), { files });
+  it('fprintf で書いたものを、同じ実行の中で fscanf で読み直せる', () => {
+    const r = runF('FILE *fp = fopen("s.txt", "w"); fprintf(fp, "%s %d\\n", "pen", 3); fclose(fp); char n[8]; int q; fp = fopen("s.txt", "r"); while (fscanf(fp, "%7s %d", n, &q) == 2) printf("%s=%d\\n", n, q); fclose(fp);');
+    expect(r.stdout).toBe('pen=3\n');
+    expect(r.files).toEqual({ 's.txt': 'pen 3\n' });
+  });
+  it('置いてあるファイルを fgets で 1 行ずつ読む(日本語も化けない)', () => {
+    expect(runF('char b[32]; FILE *fp = fopen("a.txt", "r"); while (fgets(b, sizeof b, fp) != NULL) printf("[%s]", b); fclose(fp);', { 'a.txt': 'ペン\nb\n' }).stdout).toBe('[ペン\n][b\n]');
+  });
+  it('ないファイルを "r" で開くと NULL', () => {
+    expect(runF('FILE *fp = fopen("no.txt", "r"); printf("%d\\n", fp == NULL);').stdout).toBe('1\n');
+  });
+  it('"a" は後ろに足し、"w" は中身を消す', () => {
+    const r = runF('FILE *fp = fopen("a.txt", "a"); fputs("y\\n", fp); fclose(fp); fp = fopen("b.txt", "w"); fclose(fp);', { 'a.txt': 'x\n', 'b.txt': 'old\n' });
+    expect(r.files).toEqual({ 'a.txt': 'x\ny\n', 'b.txt': '' });
+  });
+  it('NULL のまま使う・2 回閉じる・閉じた後に使う・モードと違う使い方は止める', () => {
+    expect(runF('char b[8]; FILE *fp = fopen("no.txt", "r"); fgets(b, 8, fp);').error?.code).toBe('bad-file');
+    expect(runF('FILE *fp = fopen("a.txt", "w"); fclose(fp); fclose(fp);').error?.message).toContain('1 回だけ');
+    expect(runF('FILE *fp = fopen("a.txt", "w"); fclose(fp); fprintf(fp, "x");').error?.message).toContain('閉じた後');
+    expect(runF('FILE *fp = fopen("a.txt", "r"); fprintf(fp, "x");', { 'a.txt': '' }).error?.code).toBe('bad-file');
+  });
+  it('閉じ忘れを知らせる', () => {
+    expect(runF('FILE *fp = fopen("a.txt", "w"); fprintf(fp, "x");').unclosed).toEqual([{ name: 'a.txt', line: 6 }]);
+  });
+  it('fscanf の書式と引数の型を調べる', () => {
+    expect(runF('int q = 0; FILE *fp = fopen("a.txt", "r"); fscanf(fp, "%d", q); fclose(fp);', { 'a.txt': '1' }).warnings[0].msg).toContain('fscanf の 3 番目');
+  });
+});

@@ -37,6 +37,9 @@ export const T = {
 
 export const ptrTo = (t: CType): CType => ({ k: 'ptr', to: t });
 
+/** stdio.h の FILE。中身は見せないので、中身の決まっていない構造体として扱う */
+export const FILE_TY: StructType = { k: 'struct', tag: '_IO_FILE', alias: 'FILE', fields: null, size: 0, align: 1 };
+
 export function sizeOf(t: CType): number {
   switch (t.k) {
     case 'int': return t.size;

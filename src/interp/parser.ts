@@ -2,7 +2,7 @@
 import type { Declarator, Expr, FuncDef, Program, Stmt } from './ast';
 import { CError } from './errors';
 import { lex, type Token } from './lexer';
-import { T, layoutStruct, ptrTo, sizeOf, typeName, type CType, type StructType } from './types';
+import { FILE_TY, T, layoutStruct, ptrTo, sizeOf, typeName, type CType, type StructType } from './types';
 
 const TYPE_WORDS = new Set(['int', 'char', 'long', 'short', 'double', 'float', 'void', 'unsigned', 'signed', 'const', 'static', 'size_t', 'bool', '_Bool']);
 
@@ -19,7 +19,7 @@ export function parse(src: string): Program {
 class Parser {
   private p = 0;
   /** typedef で付けた型の名前。宣言の始まりを見分けるのに使う */
-  private typedefs = new Map<string, CType>();
+  private typedefs = new Map<string, CType>([['FILE', FILE_TY]]);
   /** struct のタグ(struct Item の Item)。第 1 版ではスコープを分けず、プログラム全体で 1 つ */
   private tags = new Map<string, StructType>();
   constructor(private toks: Token[]) {}

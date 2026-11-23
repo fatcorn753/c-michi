@@ -7,6 +7,20 @@ export interface Ptr { b: number; o: number }
 export type Value = number | Ptr;
 export const NULLPTR: Ptr = { b: 0, o: 0 };
 export const STDIN_PTR: Ptr = { b: -2, o: 0 };
+/** fopen が返す FILE * は、ブロック番号を FILE_BASE より小さい負の数にして表す */
+export const FILE_BASE = -100;
+export const isFilePtr = (p: Ptr) => p.b <= FILE_BASE;
+
+/** fopen で開いたファイル。中身(disk)は 1 文字 = 1 バイトの文字列 */
+export interface FileHandle {
+  id: number;
+  name: string;
+  mode: 'r' | 'w' | 'a';
+  pos: number;
+  open: boolean;
+  line: number;
+  closedLine?: number;
+}
 export const isPtr = (v: Value): v is Ptr => typeof v === 'object';
 
 /** temp は関数が返した構造体の一時的な置き場。図には出さない */
@@ -37,6 +51,9 @@ const BASES: Record<BlockKind, number> = { str: 0x402000, global: 0x404000, temp
 
 export class Memory {
   blocks = new Map<number, Block>();
+  /** 仮想のファイル。名前 → 中身(バイト列を 1 文字 = 1 バイトで持つ) */
+  disk = new Map<string, string>();
+  files = new Map<number, FileHandle>();
   private nextId = 1;
   private cursor: Record<BlockKind, number> = { ...BASES };
 
@@ -85,6 +102,7 @@ export class Memory {
       throw new CError('runtime', `NULL ポインタの指す先を${write ? '書き換えよう' : '読もう'}としました。${what}ポインタが NULL でないか、使う前に確かめてください(malloc の失敗や、初期化を忘れていないか)。`, line, 0, 'null-deref');
     }
     if (p.b === -2) throw new CError('runtime', 'stdin は読み書きする場所ではありません。', line, 0, 'bad-pointer');
+    if (isFilePtr(p)) throw new CError('runtime', 'FILE * はファイルを表す値です。中身を直接読み書きせず、fprintf や fscanf に渡してください。', line, 0, 'bad-pointer');
     if (p.b < 0) {
       throw new CError('runtime', `どの変数も指していないアドレス(0x${p.o.toString(16)})を使いました。整数をポインタとして使っていないか、ポインタに値を入れ忘れていないか確かめてください。`, line, 0, 'bad-pointer');
     }

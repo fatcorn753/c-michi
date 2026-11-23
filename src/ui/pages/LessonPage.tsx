@@ -4,7 +4,7 @@ import { findCourse, findUnit, lessonProgress } from '../../learn/catalog';
 import { guessFor } from '../../learn/engine';
 import { store, useStore } from '../../learn/store';
 import { run } from '../../interp/interp';
-import { ProblemView } from '../Problems';
+import { FilesView, ProblemView } from '../Problems';
 import { Stepper } from '../Stepper';
 import { Md } from '../Md';
 
@@ -63,7 +63,7 @@ function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; un
   const step = lesson.steps[i];
   useEffect(() => { setSolved(step.kind === 'read' || !!store.get().done[keyOf(i)]); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const exampleRun = useMemo(() => (step.kind === 'read' && step.example ? run(step.example, { stdin: step.stdin, trace: true }) : null), [step]);
+  const exampleRun = useMemo(() => (step.kind === 'read' && step.example ? run(step.example, { stdin: step.stdin, files: step.files, trace: true }) : null), [step]);
   const goNext = () => {
     store.markDone(keyOf(i));
     if (i + 1 < lesson.steps.length) setI(i + 1);
@@ -86,6 +86,7 @@ function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; un
             <div className="stack">
               <p className="small muted">例題です。「次へ」で 1 行ずつ動かして、メモリがどう変わるかを見てください。</p>
               <Stepper code={step.example} result={exampleRun} />
+              {step.files && <FilesView files={step.files} label="例の前に置いたファイル" />}
             </div>
           )}
         </section>

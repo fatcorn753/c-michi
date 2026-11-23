@@ -4,6 +4,7 @@ import type { RuntimeCode } from '../interp/errors';
 const TEXT: Partial<Record<RuntimeCode, string>> = {
   'out-of-bounds': '本物の C では、範囲外に書いても止まらず、隣の変数を黙って壊すことがあります。このサイトでは起きた瞬間に止めて知らせます。',
   'use-after-free': '本物の C では、解放した場所や消えた変数を使っても、たまたま動いてしまうことがあります。見つけにくい不具合の代表です。',
+  'bad-file': '本物の C では、閉じたファイルや開けなかったファイル(NULL)を使うと、プログラムが落ちたり、書いたはずの内容が消えたりします。fopen の結果が NULL でないか確かめ、fclose は 1 回だけにします。',
   'double-free': '本物の C では、二重の free でプログラムが落ちたり、攻撃に使われたりします。free した後のポインタに NULL を入れておくと防げます。',
   uninit: '本物の C では、値を入れていない変数には前に使われていたゴミが入っています。実行するたびに結果が変わる原因になります。',
   'null-deref': '本物の C では「Segmentation fault」と出て落ちます。',

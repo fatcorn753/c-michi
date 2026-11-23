@@ -63,13 +63,26 @@ function Explain({ text }: { text?: string }) {
   return <div className="prose small"><p><Inline text={text} /></p></div>;
 }
 
+/** 置いてあるファイル(名前と中身)を並べて見せる */
+export function FilesView({ files, label = '最初に置いてあるファイル' }: { files?: Record<string, string>; label?: string }) {
+  const list = Object.entries(files ?? {});
+  if (list.length === 0) return null;
+  return (
+    <div className="stack">
+      {list.map(([name, text]) => (
+        <div key={name}><p className="label-sm">{label}: {name}</p><pre className="output">{text || '(空)'}</pre></div>
+      ))}
+    </div>
+  );
+}
+
 // ───── 出力の予測 ─────
 function Predict({ p, report, giveUp }: { p: Problem & { type: 'predict' } } & Common) {
   const [ans, setAns] = useState('');
   const [res, setRes] = useState<{ ok: boolean; run: RunResult; dontKnow: boolean } | null>(null);
   const [step, setStep] = useState(false);
   const check = (dontKnow = false) => {
-    const r = run(p.code, { stdin: p.stdin, trace: true });
+    const r = run(p.code, { stdin: p.stdin, files: p.files, trace: true });
     const ok = !dontKnow && checkPredict(ans, r.stdout);
     setRes({ ok, run: r, dontKnow });
     // 予測はやり直せないので、外れても答えを見たことにして先へ進めるようにする
@@ -79,6 +92,7 @@ function Predict({ p, report, giveUp }: { p: Problem & { type: 'predict' } } & C
     <>
       <CodeView code={p.code} />
       {p.stdin && <div><p className="label-sm">入力</p><pre className="output">{p.stdin}</pre></div>}
+      <FilesView files={p.files} />
       <div className="td-field">
         <label className="td-label" htmlFor={`pr-${p.id}`}>このプログラムの出力</label>
         <textarea className="td-input" id={`pr-${p.id}`} rows={3} value={ans} onChange={(e) => setAns(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} readOnly={!!res} />
@@ -338,7 +352,7 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
 
   const tryRun = async () => {
     setBusy(true); setGrade(null);
-    setResult(await runAsync(code, { stdin, trace: true }));
+    setResult(await runAsync(code, { stdin, files: p.tests[0]?.files, trace: true }));
     setBusy(false);
   };
   const submit = () => {
@@ -352,6 +366,7 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
   return (
     <>
       <CodeEditor value={code} onChange={(v) => { setCode(v); setGrade(null); }} label="コード" errorLine={errLine} onRun={tryRun} />
+      <FilesView files={p.tests[0]?.files} label="試しに実行するときに置くファイル" />
       <div className="td-field">
         <label className="td-label" htmlFor={`in-${p.id}`}>試しに動かすときの入力<span className="td-optional">任意</span></label>
         <textarea className="td-input" id={`in-${p.id}`} rows={2} value={stdin} onChange={(e) => setStdin(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} />
@@ -398,13 +413,19 @@ function GradeView({ grade }: { grade: Grade }) {
       <Verdict ok={grade.ok}>
         <p>テスト {passed} / {tests.length} 件に合格しました。</p>
         {grade.formatOnly && <p>中身は合っていますが、行末の空白か最後の改行が違います。採点では許していますが、本物の採点では間違いになることがあります。</p>}
-        {grade.leak && <p>出力は合っていますが、free していないメモリがあります(メモリリーク)。</p>}
+        {grade.leak && <p>出力は合っていますが、free していないメモリか、fclose していないファイルがあります。</p>}
       </Verdict>
       {firstBad && (
         <div className="stack">
           {firstBad.stdin !== undefined && !firstBad.hidden && <div><p className="label-sm">この入力で確かめました</p><pre className="output">{firstBad.stdin}</pre></div>}
+          {!firstBad.hidden && <FilesView files={firstBad.files} label="テストの前に置いたファイル" />}
           {firstBad.run.error ? (
             <RunPanel result={firstBad.run} />
+          ) : firstBad.badFile && firstBad.want === firstBad.got ? (
+            <div className="diff">
+              <div><p className="label-sm">終わった時点の {firstBad.badFile.name}(期待する中身)</p><pre className="output">{firstBad.hidden ? '(このテストの中身は見せていません)' : firstBad.badFile.want || '(空)'}</pre></div>
+              <div><p className="label-sm">あなたのプログラムが残した中身</p><pre className="output">{firstBad.badFile.got === undefined ? '(ファイルがありません)' : firstBad.badFile.got || '(空)'}</pre></div>
+            </div>
           ) : (
             <div className="diff">
               <div><p className="label-sm">期待する出力</p><pre className="output">{firstBad.hidden ? '(このテストの中身は見せていません)' : firstBad.want}</pre></div>

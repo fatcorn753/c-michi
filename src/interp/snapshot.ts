@@ -1,7 +1,8 @@
 // 1 文ごとのメモリの様子を、図に描ける形に写し取る
 import type { Sym } from './ast';
 import type { Frame } from './interp';
-import type { Block, Memory, Ptr } from './memory';
+import { fromBytes } from './bytes';
+import { FILE_BASE, isFilePtr, type Block, type Memory, type Ptr } from './memory';
 import { sizeOf, typeName, type CType } from './types';
 
 export interface PtrView {
@@ -18,7 +19,12 @@ export interface PtrView {
   path?: string;
   /** 構造体を指すポインタか */
   toStruct?: boolean;
+  /** FILE * なら、そのファイルの名前と開いているか */
+  file?: { name: string; open: boolean };
 }
+
+/** 仮想のファイル。開いている FILE * があれば、そのモードも見せる */
+export interface FileView { name: string; text: string; open: boolean; mode?: string }
 
 export interface CellView {
   text: string;
@@ -64,6 +70,7 @@ export interface Snapshot {
   frames: FrameView[];
   globals: VarView[];
   heap: HeapView[];
+  files: FileView[];
 }
 
 const MAX_CELLS = 48;
@@ -84,6 +91,10 @@ export function snapshot(
     frames: frames.map((f) => ({ fn: f.fn, vars: f.vars.map((x) => view(mem, x.block, x.sym.name, actualType(x.sym, x.block))) })),
     globals: globals.map((g) => view(mem, g.block, g.sym.name, g.sym.ty)),
     heap,
+    files: [...mem.disk].map(([name, text]) => {
+      const h = [...mem.files.values()].reverse().find((x) => x.name === name && x.open);
+      return { name: fromBytes(name), text: fromBytes(text), open: !!h, mode: h?.mode };
+    }),
   };
   resolveTargets(snap);
   return snap;
@@ -207,6 +218,10 @@ function cell(mem: Memory, b: Block, o: number, ty: CType): CellView {
 }
 
 function ptrView(mem: Memory, p: Ptr, to: CType): PtrView {
+  if (isFilePtr(p)) {
+    const h = mem.files.get(FILE_BASE - p.b);
+    return { blockId: p.b, offset: p.o, file: h && { name: fromBytes(h.name), open: h.open } };
+  }
   if (p.b <= 0) return { blockId: p.b, offset: p.o };
   const tb = mem.blocks.get(p.b)!;
   const es = to.k === 'void' ? 1 : sizeOf(to.k === 'array' ? to.of : to);

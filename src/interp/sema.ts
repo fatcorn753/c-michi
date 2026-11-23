@@ -3,18 +3,21 @@ import { fromBytes } from './bytes';
 import type { Declarator, Expr, FuncDef, Program, Stmt, Sym } from './ast';
 import { CError } from './errors';
 import {
-  T, arithResult, decay, isArith, isIncomplete, isInt, isScalar, promote, ptrTo, typeName, type CType,
+  FILE_TY, T, arithResult, decay, isArith, isIncomplete, isInt, isScalar, promote, ptrTo, typeName, type CType,
 } from './types';
 
 export interface Warning { line: number; msg: string }
 
 const cp = ptrTo(T.char);
 const vp = ptrTo(T.void);
+const fp = ptrTo(FILE_TY);
 const F = (ret: CType, params: CType[], variadic = false): CType => ({ k: 'func', ret, params, variadic });
 
 export const BUILTINS: Record<string, CType> = {
   printf: F(T.int, [cp], true), scanf: F(T.int, [cp], true), puts: F(T.int, [cp]), putchar: F(T.int, [T.int]),
-  getchar: F(T.int, []), fgets: F(cp, [cp, T.int, vp]),
+  getchar: F(T.int, []), fgets: F(cp, [cp, T.int, fp]),
+  fopen: F(fp, [cp, cp]), fclose: F(T.int, [fp]), fprintf: F(T.int, [fp, cp], true), fscanf: F(T.int, [fp, cp], true),
+  fputs: F(T.int, [cp, fp]),
   strlen: F(T.ulong, [cp]), strcpy: F(cp, [cp, cp]), strncpy: F(cp, [cp, cp, T.ulong]), strcmp: F(T.int, [cp, cp]),
   strncmp: F(T.int, [cp, cp, T.ulong]), strcat: F(cp, [cp, cp]), strchr: F(cp, [cp, T.int]), strstr: F(cp, [cp, cp]),
   malloc: F(vp, [T.ulong]), calloc: F(vp, [T.ulong, T.ulong]), realloc: F(vp, [vp, T.ulong]), free: F(T.void, [vp]),
@@ -518,6 +521,7 @@ class Sema {
       return decay(t);
     });
     if ((e.name === 'printf' || e.name === 'scanf') && e.args[0]?.k === 'str') this.checkFormat(e, e.args[0].v, argTys.slice(1));
+    if ((e.name === 'fprintf' || e.name === 'fscanf') && e.args[1]?.k === 'str') this.checkFormat(e, e.args[1].v, argTys.slice(2), 1);
     // gcc の -Wformat-security と同じ条件。入力をそのまま書式にすると、入力の % が書式として読まれる
     if (e.name === 'printf' && e.args.length === 1 && !literalFormat(e.args[0])) {
       this.warn(e.line, `printf の書式に「${exprText(e.args[0])}」を直接渡しています。中に % があると書式として読まれます。文字列を出すだけなら printf("%s", ${exprText(e.args[0])}) と書いてください。`);
@@ -529,8 +533,9 @@ class Sema {
   }
 
   /** printf / scanf の書式と引数の型が合っているかを調べる */
-  private checkFormat(e: Expr & { k: 'call' }, fmt: string, args: CType[]) {
-    const isScan = e.name === 'scanf';
+  /** argBase は書式より前の引数の数(fprintf・fscanf の FILE * の分) */
+  private checkFormat(e: Expr & { k: 'call' }, fmt: string, args: CType[], argBase = 0) {
+    const isScan = e.name === 'scanf' || e.name === 'fscanf';
     const specs = [...fmt.matchAll(/%[-+ #0]*(\*|\d+)?(?:\.(\*|\d+))?(hh|h|ll|l|z)?([diouxXcsfFeEgGp%])/g)].filter((m) => m[4] !== '%');
     if (specs.length !== args.length) {
       this.warn(e.line, `${e.name} の書式には % が ${specs.length} 個ありますが、値は ${args.length} 個渡しています。数をそろえてください。`);
@@ -541,13 +546,13 @@ class Sema {
       const conv = m[4], len = m[3] ?? '';
       if (isScan) {
         if (a.k !== 'ptr') {
-          this.warn(e.line, `scanf の ${i + 2} 番目の引数には、変数のアドレスを渡します。「&変数名」と書いてください(文字列の配列なら & は不要です)。`);
+          this.warn(e.line, `${e.name} の ${i + 2 + argBase} 番目の引数には、変数のアドレスを渡します。「&変数名」と書いてください(文字列の配列なら & は不要です)。`);
           return;
         }
         const to = a.to;
         if ('di'.includes(conv) && !(to.k === 'int' && to.size === (len === 'l' || len === 'll' ? 8 : 4))) this.warn(e.line, `%${len}${conv} には ${len ? 'long' : 'int'} 型の変数のアドレスを渡してください(いまは ${typeName(a)})。`);
         if ('fFeEgG'.includes(conv) && to.k !== 'double') this.warn(e.line, `%${len}${conv} には double 型の変数のアドレスを渡してください。`);
-        if ('fFeEgG'.includes(conv) && to.k === 'double' && len !== 'l') this.warn(e.line, 'double を scanf で読むときは %lf と書きます(%f は float 用です)。');
+        if ('fFeEgG'.includes(conv) && to.k === 'double' && len !== 'l') this.warn(e.line, `double を ${e.name} で読むときは %lf と書きます(%f は float 用です)。`);
         if ((conv === 's' || conv === 'c') && !(to.k === 'int' && to.size === 1)) this.warn(e.line, `%${conv} には char の配列(または char 変数のアドレス)を渡してください。`);
         return;
       }

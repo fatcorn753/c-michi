@@ -2,7 +2,7 @@
 import { decodedLength, fromBytes, toBytes } from './bytes';
 import type { Declarator, Expr, FuncDef, Stmt, Sym } from './ast';
 import { CError } from './errors';
-import { Memory, NULLPTR, STDIN_PTR, isPtr, type Block, type Ptr, type Value } from './memory';
+import { FILE_BASE, Memory, NULLPTR, STDIN_PTR, isFilePtr, isPtr, type Block, type FileHandle, type Ptr, type Value } from './memory';
 import { parse } from './parser';
 import { check, literalFormat, type Warning } from './sema';
 import { formatPrintf } from './format';
@@ -15,6 +15,8 @@ export interface RunOptions {
   /** 1 文ごとのメモリの様子を記録する(ステップ実行・メモリ図用) */
   trace?: boolean;
   maxTrace?: number;
+  /** 実行を始める前に置いておくファイル(名前 → 中身) */
+  files?: Record<string, string>;
 }
 
 export interface Leak { line: number; size: number }
@@ -26,6 +28,10 @@ export interface RunResult {
   error?: { kind: CError['kind']; message: string; line: number; col: number; code: CError['code']; detail?: CError['detail'] };
   warnings: Warning[];
   leaks: Leak[];
+  /** 閉じ忘れたファイル */
+  unclosed: { name: string; line: number }[];
+  /** 終わった時点のファイルの中身 */
+  files: Record<string, string>;
   steps: number;
   trace: Snapshot[];
 }
@@ -49,7 +55,7 @@ export interface Frame {
 const MAX_OUT = 100_000;
 
 export function run(src: string, opts: RunOptions = {}): RunResult {
-  const res: RunResult = { ok: false, stdout: '', exitCode: null, warnings: [], leaks: [], steps: 0, trace: [] };
+  const res: RunResult = { ok: false, stdout: '', exitCode: null, warnings: [], leaks: [], unclosed: [], files: {}, steps: 0, trace: [] };
   let interp: Interp | null = null;
   try {
     const checked = check(parse(src));
@@ -79,12 +85,17 @@ export function run(src: string, opts: RunOptions = {}): RunResult {
     res.trace = interp.trace;
     // 記録した出力の位置はバイト数なので、戻した文字列での位置に直す
     if (res.stdout.length !== interp.out.length) for (const t of res.trace) t.out = decodedLength(interp.out, t.out);
+    for (const [name, text] of interp.mem.disk) res.files[fromBytes(name)] = fromBytes(text);
     if (res.ok) {
       for (const b of interp.mem.blocks.values()) if (b.kind === 'heap' && b.alive) res.leaks.push({ line: b.line, size: b.size });
+      for (const h of interp.mem.files.values()) if (h.open) res.unclosed.push({ name: fromBytes(h.name), line: h.line });
     }
   }
   return res;
 }
+
+/** 読む元(標準入力かファイル)。buf は 1 文字 = 1 バイトの文字列 */
+interface InSrc { buf: string; pos: number }
 
 class Interp {
   mem = new Memory();
@@ -96,13 +107,14 @@ class Interp {
   private globals: { sym: Sym; block: Block }[] = [];
   private symBlocks = new Map<number, Block>();
   private strBlocks = new WeakMap<Expr, Block>();
-  private stdin: string;
-  private inPos = 0;
+  /** 標準入力。ファイルから読むときも同じ形({ buf, pos })で扱う */
+  private inp: InSrc;
   private maxSteps: number;
   private seed = 1;
 
   constructor(private opts: RunOptions, private globalSyms: Sym[]) {
-    this.stdin = toBytes(opts.stdin ?? '');
+    this.inp = { buf: toBytes(opts.stdin ?? ''), pos: 0 };
+    for (const [name, text] of Object.entries(opts.files ?? {})) this.mem.disk.set(toBytes(name), toBytes(text));
     this.maxSteps = opts.maxSteps ?? 500_000;
   }
 
@@ -646,22 +658,59 @@ class Interp {
       case 'puts': { const s = this.str(a[0], L, 'puts'); this.emit(s + '\n', L); return 1; }
       case 'putchar': { this.emit(String.fromCharCode(num(0) & 0xff), L); return num(0); }
       case 'getchar': {
-        if (this.inPos >= this.stdin.length) return -1;
-        return this.stdin.charCodeAt(this.inPos++) & 0xff;
+        if (this.inp.pos >= this.inp.buf.length) return -1;
+        return this.inp.buf.charCodeAt(this.inp.pos++) & 0xff;
       }
       case 'fgets': {
         const buf = ptr(0), n = num(1);
-        if (this.inPos >= this.stdin.length) return NULLPTR;
-        let s = '';
-        while (s.length < n - 1 && this.inPos < this.stdin.length) {
-          const c = this.stdin[this.inPos++];
-          s += c;
-          if (c === '\n') break;
-        }
-        this.writeStr(buf, s, L, 'fgets');
-        return buf;
+        return this.reading(ptr(2), L, 'fgets', (src) => {
+          if (src.pos >= src.buf.length) return NULLPTR;
+          let s = '';
+          while (s.length < n - 1 && src.pos < src.buf.length) {
+            const c = src.buf[src.pos++];
+            s += c;
+            if (c === '\n') break;
+          }
+          this.writeStr(buf, s, L, 'fgets');
+          return buf;
+        });
       }
-      case 'scanf': return this.scanf(a, e, L);
+      case 'scanf': return this.scanf(a, e, L, this.inp, 0);
+      case 'fscanf': return this.reading(ptr(0), L, 'fscanf', (src) => this.scanf(a, e, L, src, 1));
+      case 'fopen': {
+        const name = this.str(a[0], L, 'fopen'), mode = this.str(a[1], L, 'fopen');
+        if (mode !== 'r' && mode !== 'w' && mode !== 'a') {
+          throw new CError('runtime', `fopen のモード「${mode}」は、このサイトでは使えません。"r"(読む)・"w"(書き直す)・"a"(後ろに足す)のどれかにしてください。`, L, 0, 'bad-file');
+        }
+        if (mode === 'r' && !this.mem.disk.has(name)) return NULLPTR;
+        if (mode === 'w' || !this.mem.disk.has(name)) this.mem.disk.set(name, '');
+        const id = this.mem.files.size + 1;
+        this.mem.files.set(id, { id, name, mode, pos: 0, open: true, line: L });
+        // 本物の FILE はヒープにある構造体。NULL と比べられるよう、0 でないアドレスにしておく
+        return { b: FILE_BASE - id, o: 0x601000 + id * 0x1e0 };
+      }
+      case 'fclose': {
+        const h = this.handle(ptr(0), L, 'fclose');
+        h.open = false;
+        h.closedLine = L;
+        return 0;
+      }
+      case 'fprintf': {
+        const h = this.handle(ptr(0), L, 'fprintf', true);
+        const fmt = this.str(a[1], L, 'fprintf');
+        const s = formatPrintf(fmt, a.slice(2), e.args.slice(2).map((x) => decay(x.ty!)), {
+          str: (p) => this.str(p, L, 'fprintf の %s'),
+          addr: (p) => this.mem.addr(p),
+        }, L);
+        this.mem.disk.set(h.name, (this.mem.disk.get(h.name) ?? '') + s);
+        return s.length;
+      }
+      case 'fputs': {
+        const h = this.handle(ptr(1), L, 'fputs', true);
+        const s = this.str(a[0], L, 'fputs');
+        this.mem.disk.set(h.name, (this.mem.disk.get(h.name) ?? '') + s);
+        return 1;
+      }
       case 'strlen': return this.str(a[0], L, 'strlen').length;
       case 'strcpy': { const s = this.str(a[1], L, 'strcpy'); this.writeStr(ptr(0), s, L, 'strcpy'); return a[0]; }
       case 'strncpy': {
@@ -737,16 +786,49 @@ class Interp {
     throw new CError('runtime', `関数「${e.name}」はまだ使えません。`, L);
   }
 
-  private scanf(a: Value[], e: Expr & { k: 'call' }, L: number): number {
-    const fmt = this.str(a[0], L, 'scanf');
-    let ai = 1, count = 0;
-    const input = this.stdin;
-    const skipWs = () => { while (this.inPos < input.length && /\s/.test(input[this.inPos])) this.inPos++; };
+  /** 開いているファイルを取り出す。閉じた後や NULL、モードの違う使い方を知らせる */
+  private handle(p: Ptr, L: number, fn: string, write = false): FileHandle {
+    if (p.b === 0) {
+      throw new CError('runtime', `${fn} に NULL を渡しました。fopen はファイルを開けないと NULL を返します。開いた直後に「if (fp == NULL)」で確かめてください。`, L, 0, 'bad-file');
+    }
+    if (p.b === -2) {
+      if (write) throw new CError('runtime', `stdin には書き込めません。`, L, 0, 'bad-file');
+      throw new CError('runtime', `${fn} には stdin を渡せません。`, L, 0, 'bad-file');
+    }
+    const h = isFilePtr(p) ? this.mem.files.get(FILE_BASE - p.b) : undefined;
+    if (!h) throw new CError('runtime', `${fn} には、fopen が返した FILE * を渡してください。`, L, 0, 'bad-file');
+    if (!h.open) {
+      throw new CError('runtime', `閉じたファイル「${fromBytes(h.name)}」(${h.line} 行目で開き、${h.closedLine} 行目で閉じた)を ${fn} に渡しました。${fn === 'fclose' ? 'fclose は 1 つの fopen に 1 回だけです。' : '閉じた後は使えません。'}`, L, 0, 'bad-file');
+    }
+    if (write && h.mode === 'r') throw new CError('runtime', `「${fromBytes(h.name)}」は "r"(読む)で開いたので、書き込めません。書くなら "w" か "a" で開きます。`, L, 0, 'bad-file');
+    if (!write && fn !== 'fclose' && h.mode !== 'r') throw new CError('runtime', `「${fromBytes(h.name)}」は "${h.mode}"(書く)で開いたので、読めません。読むなら "r" で開きます。`, L, 0, 'bad-file');
+    return h;
+  }
+
+  /** stdin かファイルから読む。ファイルなら、読んだ位置を覚えておく */
+  private reading<R>(p: Ptr, L: number, fn: string, f: (src: InSrc) => R): R {
+    if (p.b === -2) return f(this.inp);
+    const h = this.handle(p, L, fn);
+    const src = { buf: this.mem.disk.get(h.name) ?? '', pos: h.pos };
+    try {
+      return f(src);
+    } finally {
+      h.pos = src.pos;
+    }
+  }
+
+  /** fi は書式の引数の位置(scanf は 0、fscanf は 1) */
+  private scanf(a: Value[], e: Expr & { k: 'call' }, L: number, src: InSrc, fi: number): number {
+    const fn = e.name;
+    const fmt = this.str(a[fi], L, fn);
+    let ai = fi + 1, count = 0;
+    const input = src.buf;
+    const skipWs = () => { while (src.pos < input.length && /\s/.test(input[src.pos])) src.pos++; };
     for (let i = 0; i < fmt.length; i++) {
       const c = fmt[i];
       if (/\s/.test(c)) { skipWs(); continue; }
       if (c !== '%') {
-        if (input[this.inPos] === c) { this.inPos++; continue; }
+        if (input[src.pos] === c) { src.pos++; continue; }
         return count;
       }
       let j = i + 1;
@@ -756,38 +838,38 @@ class Interp {
       while ('hlz'.includes(fmt[j])) len += fmt[j++];
       const conv = fmt[j];
       i = j;
-      if (conv === '%') { skipWs(); if (input[this.inPos] === '%') { this.inPos++; continue; } return count; }
+      if (conv === '%') { skipWs(); if (input[src.pos] === '%') { src.pos++; continue; } return count; }
       const target = a[ai];
       const targetTy = e.args[ai] ? decay(e.args[ai].ty!) : undefined;
       ai++;
-      if (target === undefined) throw new CError('runtime', 'scanf の書式の % の数に対して、変数が足りません。', L);
+      if (target === undefined) throw new CError('runtime', `${fn} の書式の % の数に対して、変数が足りません。`, L);
       if (!isPtr(target) || !targetTy || targetTy.k !== 'ptr') {
-        throw new CError('runtime', 'scanf には変数のアドレスを渡してください。「scanf("%d", &x);」のように & を付けます。', L, 0, 'bad-pointer');
+        throw new CError('runtime', `${fn} には変数のアドレスを渡してください。「scanf("%d", &x);」のように & を付けます。`, L, 0, 'bad-pointer');
       }
       const w = width ? parseInt(width, 10) : Infinity;
       if (conv !== 'c') skipWs();
-      if (this.inPos >= input.length) {
+      if (src.pos >= input.length) {
         // 入力が尽きたら EOF を返す(C の決まり)。後のエラー文で「入力が足りないかも」と添えるために記録する
-        this.inputRanOut = true;
+        if (src === this.inp) this.inputRanOut = true;
         return count === 0 ? -1 : count;
       }
       if (conv === 'd' || conv === 'i' || conv === 'u' || conv === 'x') {
         const re = conv === 'x' ? /^[+-]?(0[xX])?[0-9a-fA-F]+/ : /^[+-]?\d+/;
-        const m = input.slice(this.inPos, this.inPos + (w === Infinity ? 64 : w)).match(re);
+        const m = input.slice(src.pos, src.pos + (w === Infinity ? 64 : w)).match(re);
         if (!m) return count;
-        this.inPos += m[0].length;
+        src.pos += m[0].length;
         this.mem.store(target, targetTy.to, parseInt(m[0], conv === 'x' ? 16 : 10), L);
       } else if ('fFeEgG'.includes(conv)) {
-        const m = input.slice(this.inPos).match(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/);
+        const m = input.slice(src.pos).match(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/);
         if (!m) return count;
-        this.inPos += m[0].length;
+        src.pos += m[0].length;
         this.mem.store(target, targetTy.to, parseFloat(m[0]), L);
       } else if (conv === 's') {
         let s = '';
-        while (this.inPos < input.length && !/\s/.test(input[this.inPos]) && s.length < w) s += input[this.inPos++];
-        this.writeStr(target, s, L, 'scanf の %s');
+        while (src.pos < input.length && !/\s/.test(input[src.pos]) && s.length < w) s += input[src.pos++];
+        this.writeStr(target, s, L, `${fn} の %s`);
       } else if (conv === 'c') {
-        this.mem.store(target, T.char, input.charCodeAt(this.inPos++) & 0xff, L);
+        this.mem.store(target, T.char, input.charCodeAt(src.pos++) & 0xff, L);
       } else {
         throw new CError('runtime', `scanf の「%${conv}」は、このサイトではまだ使えません。`, L);
       }

@@ -39,13 +39,22 @@ export function RunPanel({ result, showOutput = true }: { result: RunResult; sho
           </div>
         </div>
       )}
+      {result.unclosed.length > 0 && (
+        <div className="td-notice" data-tone="warning" role="status">
+          <AlertTriangle {...ic} />
+          <div>
+            <p className="td-notice-title">閉じ忘れたファイル</p>
+            <p>{result.unclosed.map((u) => `${u.line} 行目で開いた ${u.name}`).join('、')}が、fclose されないまま終わりました。使い終わったら fclose してください。</p>
+          </div>
+        </div>
+      )}
       {showOutput && result.error?.kind !== 'compile' && (
         <div>
           <p className="label-sm">出力</p>
           <pre className="output">{result.stdout}</pre>
         </div>
       )}
-      {result.ok && !result.warnings.length && !result.leaks.length && showOutput && (
+      {result.ok && !result.warnings.length && !result.leaks.length && !result.unclosed.length && showOutput && (
         <p className="row small muted"><CheckCircle2 className="icon-sm" strokeWidth={1.75} aria-hidden />{result.steps.toLocaleString()} 歩で終わりました(終了コード {result.exitCode})。</p>
       )}
     </div>
