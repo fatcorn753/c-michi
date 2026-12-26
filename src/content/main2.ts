@@ -550,7 +550,7 @@ export const FUNC: Unit = {
       `),
     },
     {
-      id: 'func-k3', type: 'write', kcs: ['func', 'while'],
+      id: 'func-k3', type: 'write', kcs: ['func', 'for'],
       prompt: '1 以上の整数が素数なら 1、そうでなければ 0 を返す関数 `is_prime` を書いてください。',
       starter: src(r`
         #include <stdio.h>
@@ -818,6 +818,7 @@ export const PTR: Unit = {
             tests: [{ stdin: '3\n1 2 3' }, { stdin: '1\n9' }, { stdin: '5\n5 4 3 2 1', hidden: true }],
             noLeak: true,
             hints: ['`int *a = malloc(sizeof(int) * n);` で n 個分を借ります。借りた後は `a[i]` で普通の配列のように使えます。', '最後に `free(a);` を忘れずに書きます。'],
+            explain: 'ここでは簡潔にするため省いていますが、実際のプログラムでは `if (a == NULL)` で確保に失敗していないか確認してから使います。',
           },
         },
       ],
@@ -872,6 +873,7 @@ export const PTR: Unit = {
       `),
       answers: ['strlen(s) + 1', 'free(c)'],
       tests: [{ stdin: 'hello' }, { stdin: 'a' }, { stdin: 'pointer', hidden: true }],
+      explain: '末尾の `\\0` の分まで含めて `strlen(s) + 1` バイト確保します。実際のプログラムでは `d == NULL` の確認も入れます。',
     },
     {
       id: 'ptr-k4', type: 'write', kcs: ['ptrparam', 'ptrarith'],

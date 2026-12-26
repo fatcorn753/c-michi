@@ -14,7 +14,7 @@ export function CourseMap() {
         <section key={c.id} className="stack" aria-labelledby={`c-${c.id}`}>
           <h2 id={`c-${c.id}`}>{c.title}</h2>
           <p className="lead">{c.summary}</p>
-          <ul className="td-list">
+          <ul className="td-list list-card">
             {c.units.map((u, i) => {
               const open = unitOpen(s, c, i);
               const steps = u.lessons.reduce((a, l) => a + l.steps.length, 0);
@@ -28,7 +28,7 @@ export function CourseMap() {
                     <span className="td-row-meta">{open ? u.summary : '前の単元の確認テストに合格すると開きます。'}</span>
                   </span>
                   <span className="td-row-end unit-row-status">
-                    {passed ? <><CheckCircle2 {...ic} />合格</> : open ? <><span className="num">{done}/{steps}</span><span className="meter" aria-label={`習得度 ${m}%`}><i style={{ width: `${m}%` }} /></span></> : <><Lock {...ic} />未開放</>}
+                    {passed ? <span className="status-pass"><CheckCircle2 {...ic} />合格</span> : open ? <><span className="num">{done}/{steps}</span><span className="meter" aria-label={`習得度 ${m}%`}><i style={{ width: `${m}%` }} /></span></> : <><Lock {...ic} />未開放</>}
                   </span>
                 </>
               );

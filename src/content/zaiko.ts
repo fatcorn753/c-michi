@@ -6,7 +6,7 @@ import { C, r, src } from './util';
 const L = (...s: string[]) => s.join('\n');
 const IOS = ['stdio.h', 'string.h'];
 
-/ 単元 3 以降で使う品物の型 */
+/** 単元 3 以降で使う品物の型 */
 const ITEM = src(r`
   typedef struct {
       char name[16];
@@ -1542,7 +1542,7 @@ export const ZAIKO: Course = {
               '配列の途中の品物を消すには、その後ろの品物を 1 つずつ前へずらし、`count` を 1 減らします。',
               '',
               '- `i` 番目を消すなら、`j` を `i` から始めて `items[j] = items[j + 1];` を繰り返します。',
-              '- 繰り返しは `j < count - 1` までです。`count - 1` まで回すと `items[count]` を読み、使っていないマスに手を出します。',
+              '- 繰り返しは `j < count - 1`(`j = count - 2` の回まで)にします。`j < count` にして `j = count - 1` まで回すと `items[count]` を読み、使っていないマス(配列がいっぱいのときは範囲外)に手を出します。',
               '- 並び順を気にしないなら、最後の品物を `i` 番目に移すだけでも消せます。このコースでは、list の順が変わらないように詰めるほうを使います。',
             ),
             example: HEAD + ITEM + '\n' + FIND + '\n' + src(r`
@@ -1670,7 +1670,7 @@ export const ZAIKO: Course = {
           id: 'features-k1', type: 'choice', kcs: ['array', 'bounds'],
           prompt: '消すときの繰り返しを `for (int j = i; j < count; j++) items[j] = items[j + 1];` と書きました。何が困りますか。',
           choices: [
-            { text: '最後の回に items[count] を読む。配列がちょうどいっぱいなら、配列の外を読む', why: 'そのとおりです。最後の回は `j = count - 1` で止めます。' },
+            { text: '最後の回に items[count] を読む。配列がちょうどいっぱいなら、配列の外を読む', why: 'そのとおりです。`j < count - 1` にして、`j = count - 2` の回で終えます(`j = count - 1` で止めます)。' },
             { text: '最初の品物が消えない', why: '`j` は `i` から始まるので、`i` 番目は上書きされます。' },
             { text: '困ることはない。count を減らせば最後の 1 個は使わないから', why: '使わないマスでも、配列の外にあれば読むこと自体が誤りです。' },
           ],

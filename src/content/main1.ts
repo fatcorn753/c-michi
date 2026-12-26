@@ -68,7 +68,7 @@ export const VARS: Unit = {
         {
           kind: 'problem', problem: {
             id: 'vars-w1', type: 'write', kcs: ['printf', 'var'],
-            prompt: '変数 w と h を使って、`3 x 4 = 12` の形で長方形の面積を表示してください。数字を直接書かず、変数から計算してください。',
+            prompt: '変数 w と h を使って、たとえば `3 x 4 = 12` の形で長方形の面積を表示してください。数字を直接書かず、変数から計算してください。',
             params: { w: [2, 9], h: [2, 9] },
             starter: C(r`
               int w = $w;
@@ -446,7 +446,7 @@ export const COND: Unit = {
       tests: [{ stdin: '1 2 3' }, { stdin: '3 2 1' }, { stdin: '2 9 4' }, { stdin: '-5 -2 -9', hidden: true }],
     },
     {
-      id: 'cond-k4', type: 'write', kcs: ['logic', 'eqassign'],
+      id: 'cond-k4', type: 'write', kcs: ['logic'],
       prompt: '整数を読み、1 以上 100 以下なら `ok`、そうでなければ `ng` と表示してください。',
       starter: C(r`
         int n;
@@ -693,7 +693,7 @@ export const LOOP: Unit = {
     },
     {
       id: 'loop-k3', type: 'trace', kcs: ['while'],
-      prompt: '`while` の行に来るたびに、a と b の値を書いてください。',
+      prompt: '`while` の行に来るたびに、a と q の値を書いてください。',
       params: { a: [3, 9], b: [2, 5] },
       code: C(r`
         int a = $a, b = $b;
@@ -707,7 +707,7 @@ export const LOOP: Unit = {
       line: 6, vars: ['a', 'q'],
     },
     {
-      id: 'loop-k4', type: 'write', kcs: ['while', 'for'],
+      id: 'loop-k4', type: 'write', kcs: ['while'],
       prompt: '0 以上の整数を読み、各桁の数字の合計を表示してください(1234 なら 10)。',
       starter: C(r`
         int n;

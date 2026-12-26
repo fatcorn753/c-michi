@@ -390,6 +390,7 @@ export const PROJECT_PC: Course = {
                 #include <stdio.h>
 
                 char *my_strstr(char *s, char *p) {
+                    if (*p == '\0') return s;
                     for (; *s != '\0'; s++) {
                         char *a = s, *b = p;
                         while (*b != '\0' && *a == *b) {
@@ -464,6 +465,7 @@ export const PROJECT_PC: Course = {
         `),
         tests: [{ stdin: 'moss\nGreen MOSS\nstone\nMossy rock\n' }, { stdin: 'X\nnone\n' }, { stdin: 'aB\nab\nAB\nba\n', hidden: true }],
         hints: ['my_strstr の比べる所を `tolower(*a) == tolower(*b)` に変えます。', '探す文字列の改行を消すのを忘れずに。'],
+        explain: 'ここでは ASCII 文字を前提に `tolower(*a)` と書いていますが、実務で日本語などの非 ASCII 文字も混ざる可能性がある場合は `tolower((unsigned char)*a)` とキャストするのが安全です。',
       }],
     },
   ],

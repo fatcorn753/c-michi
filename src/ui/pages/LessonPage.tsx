@@ -28,20 +28,20 @@ export function LessonPage({ courseId, unitId, lessonId }: { courseId: string; u
         <a href="#/course" className="small back-link"><ArrowLeft {...ic} /> コース</a>
         <h1>{unit.title}</h1>
         <p className="lead">{unit.summary}</p>
-        <ul className="td-list">
+        <ul className="td-list list-card">
           {unit.lessons.map((l) => {
             const d = lessonProgress(s, courseId, unitId, l.id, l.steps.length);
             return (
               <li key={l.id}><a className="td-row" href={`#/learn/${courseId}/${unitId}/${l.id}`}>
                 <span className="td-row-main"><span className="td-row-title">{l.title}</span></span>
-                <span className="td-row-end">{d === l.steps.length ? <><CheckCircle2 {...ic} />完了</> : <span className="num">{d}/{l.steps.length}</span>}</span>
+                <span className="td-row-end">{d === l.steps.length ? <span className="status-pass"><CheckCircle2 {...ic} />完了</span> : <span className="num">{d}/{l.steps.length}</span>}</span>
               </a></li>
             );
           })}
           {unit.check.length > 0 && (
             <li><a className="td-row" href={`#/check/${courseId}/${unitId}`}>
               <span className="td-row-main"><span className="td-row-title">確認テスト</span><span className="td-row-meta">8 割以上で合格です。合格すると次の単元が開きます。</span></span>
-              <span className="td-row-end">{s.passed[unitId] !== undefined ? <><CheckCircle2 {...ic} />{s.passed[unitId]}%</> : `${unit.check.length} 問`}</span>
+              <span className="td-row-end">{s.passed[unitId] !== undefined ? <span className="status-pass"><CheckCircle2 {...ic} />{s.passed[unitId]}%</span> : `${unit.check.length} 問`}</span>
             </a></li>
           )}
         </ul>

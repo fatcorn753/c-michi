@@ -134,17 +134,19 @@ select.td-input { appearance: none; padding-right: var(--space-8);
 .td-list { list-style: none; margin: 0; padding: 0; }
 .td-row {
   display: flex; align-items: center; gap: var(--space-3);
-  min-height: var(--row-h); padding: var(--space-1) var(--space-3);
+  min-height: var(--row-h); padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
+  transition: background-color var(--dur-instant) var(--ease-standard);
 }
 .td-row:last-child { border-bottom: 0; }
 a.td-row, button.td-row { width: 100%; text-align: left; color: inherit; text-decoration: none; background: none; border-inline: 0; border-top: 0; font: inherit; }
 a.td-row:hover, button.td-row:hover { background: var(--bg-subtle); }
+.td-row[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .td-row[aria-selected="true"], .td-row[aria-current="page"] { background: var(--accent-tint); }
-.td-row-main { flex: 1; min-width: 0; display: grid; }
-.td-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.td-row-meta { font-size: var(--text-xs); color: var(--text-secondary); }
-.td-row-end { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
+.td-row-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.td-row-title { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-row-meta { font-size: var(--text-xs); color: var(--text-secondary); line-height: 1.45; }
+.td-row-end { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); white-space: nowrap; }
 /* 追加された行。弾むのは位置だけで、不透明度は弾ませない */
 .td-row[data-new] { animation: td-enter var(--dur-spring) var(--ease-spring) both, td-fade var(--dur-fast) var(--ease-out) both; }
 
@@ -173,15 +175,16 @@ a.td-row:hover, button.td-row:hover { background: var(--bg-subtle); }
 .td-notice {
   display: flex; gap: var(--space-3); align-items: flex-start;
   padding: var(--space-3) var(--space-4); border-radius: var(--shape-control);
+  border: 1px solid var(--border-subtle); border-left: 3px solid var(--border-control);
   background: var(--bg-subtle); color: var(--text-primary); font-size: var(--text-sm);
 }
 .td-notice > svg { width: 18px; height: 18px; margin-top: 2px; color: var(--text-secondary); }
 .td-notice-title { font-weight: var(--weight-bold); }
-.td-notice[data-tone="success"] { background: var(--success-tint); }
+.td-notice[data-tone="success"] { background: var(--success-tint); border-color: color-mix(in oklch, var(--success-text) 25%, transparent); border-left-color: var(--success-text); }
 .td-notice[data-tone="success"] > svg, .td-notice[data-tone="success"] .td-notice-title { color: var(--success-text); }
-.td-notice[data-tone="warning"] { background: var(--warning-tint); }
+.td-notice[data-tone="warning"] { background: var(--warning-tint); border-color: color-mix(in oklch, var(--warning-text) 28%, transparent); border-left-color: var(--warning-text); }
 .td-notice[data-tone="warning"] > svg, .td-notice[data-tone="warning"] .td-notice-title { color: var(--warning-text); }
-.td-notice[data-tone="error"] { background: var(--error-tint); }
+.td-notice[data-tone="error"] { background: var(--error-tint); border-color: color-mix(in oklch, var(--error-text) 28%, transparent); border-left-color: var(--error-text); }
 .td-notice[data-tone="error"] > svg, .td-notice[data-tone="error"] .td-notice-title { color: var(--error-text); }
 
 /* ---------- 切り替え(segmented)とタブ ---------- */

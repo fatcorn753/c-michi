@@ -19,8 +19,8 @@ export const DIAG: Problem[] = [
     id: 'diag-2', type: 'choice', kcs: ['printf', 'intdiv'],
     prompt: '`printf("%.1f\\n", 7 / 2);` について正しいものはどれですか。',
     choices: [
-      { text: '3.5 と表示される', why: '`7 / 2` は整数どうしの割り算で 3 になり、しかも int を `%f` で表示しようとしています。' },
-      { text: '`7 / 2` は int なので、`%f` と型が合わない', why: 'そのとおりです。' },
+      { text: '3.5 と表示される', why: '`7 / 2` は整数どうしの割り算で 3 になり、しかも int を `%.1f`(`%f` 系)で表示しようとしています。' },
+      { text: '`7 / 2` は int なので、`%.1f` と型が合わない', why: 'そのとおりです。' },
       { text: '4.0 と表示される', why: '整数の割り算は切り捨てで、四捨五入はしません。' },
       DONT,
     ],
@@ -153,7 +153,7 @@ export const DIAG: Problem[] = [
     `),
   },
   {
-    id: 'diag-12', type: 'choice', kcs: ['ptrarith', 'malloc'],
+    id: 'diag-12', type: 'choice', kcs: ['ptrarith'],
     prompt: '`int a[4]; int *p = a;` のとき、`p + 1` が指すのはどれですか。',
     choices: [
       { text: 'a[0] の 1 バイト先', why: 'ポインタの足し算は、要素 1 つ分ずつ進みます。' },

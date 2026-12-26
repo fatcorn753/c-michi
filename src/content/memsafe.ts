@@ -37,8 +37,8 @@ export const MEMSAFE: Course = {
               '',
               '- `strcpy` は書き込み先の大きさを知りません。`\\0` まで全部写します。',
               '- 9 文字の名前を写すと、9 文字目と終わりの `\\0` が `name` からはみ出し、隣の `admin` に入ります。',
-              '- `admin` の 1 バイト目に `A`(文字コード 65)が入るので、`admin` は 65 になります。0 ではないので、管理者として扱われます。',
-              '- 構造体全体の大きさは超えていないので、このサイトでも止まりません。本物の C でも、AddressSanitizer でも見つかりません。壊れた結果だけが残ります。',
+              '- リトルエンディアンの環境では、`admin` の 1 バイト目に `A`(文字コード 65)が入るので、`admin` は 65 になります。0 ではないので、管理者として扱われます。',
+              '- 構造体全体の大きさは超えていないので、このサイトでも止まりません。本物の C でも、AddressSanitizer などの一般的な実行時検査では構造体内の隣への上書きを見落としやすく、壊れた結果だけが残ります。',
               '',
               'ステップ実行で、`strcpy` の行の後に `.admin` のマスが 0 から 65 に変わるのを見てください。',
             ),
@@ -602,7 +602,7 @@ export const MEMSAFE: Course = {
                 scanf("%31s", name);
                 printf("hello, ___\n", name);
                 printf("progress: %d___\n", 100);
-              `, IOS),
+              `),
               answers: ['%s', '%%'],
               tests: [{ stdin: 'pen\n' }, { stdin: '%x%x\n', hidden: true }],
             },
@@ -621,13 +621,13 @@ export const MEMSAFE: Course = {
                 while (fgets(line, sizeof line, stdin) != NULL) {
                     printf(line);
                 }
-              `, IOS),
+              `),
               solution: C(r`
                 char line[64];
                 while (fgets(line, sizeof line, stdin) != NULL) {
                     printf("> %s", line);
                 }
-              `, IOS),
+              `),
               tests: [{ stdin: 'hi\nthere\n' }, { stdin: '50%% off\n' }, { stdin: 'rate %d\n', hidden: true }],
               hints: [
                 '書式は `"> %s"` のように自分で書き、`line` は 2 つ目の引数として渡します。',
@@ -649,7 +649,7 @@ export const MEMSAFE: Course = {
           answer: 2,
         },
         {
-          id: 'fmt-k2', type: 'write', kcs: ['fmtstr', 'printfwidth'],
+          id: 'fmt-k2', type: 'write', kcs: ['fmtstr', 'printf'],
           prompt: L(
             '最初に品物の数 n、続いて「名前 割引率」が n 行入力されます。1 品ずつ `名前: 割引率% off` の形で出してください。',
             '',

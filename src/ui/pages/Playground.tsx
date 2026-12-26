@@ -56,8 +56,8 @@ export function Playground() {
       <details className="small muted">
         <summary>このサイトの C でできること・できないこと</summary>
         <div className="prose">
-          <p>使えるもの: int・char・long・double・unsigned、配列(多次元・可変長)、ポインタ、関数と再帰、文字列、malloc / free、printf / scanf / getchar / fgets、string.h・ctype.h・math.h の主な関数。</p>
-          <p>まだ使えないもの: 構造体(struct)、typedef、関数ポインタ、ファイルの読み書き。構造体は次の版で加えます。</p>
+          <p>使えるもの: int・char・long・double・unsigned、配列(多次元・可変長)、ポインタ、構造体(struct)と typedef、関数と再帰、文字列、malloc / free、printf / scanf / getchar / fgets、ファイルの読み書き(fopen / fclose / fprintf / fscanf / fgets)、string.h・ctype.h・math.h の主な関数。</p>
+          <p>まだ使えないもの: 関数ポインタ、共用体(union)、複雑なプリプロセッサマクロなど。</p>
           <p>本物の C との違い: 本物では黙って壊れる誤り(範囲外アクセスや未初期化の読み出しなど)を、このサイトでは止めて知らせます。</p>
         </div>
       </details>

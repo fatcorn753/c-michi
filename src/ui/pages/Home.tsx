@@ -57,7 +57,7 @@ export function Home() {
         </section>
       )}
       {s.tests.length > 0 && (
-        <div className="stack">
+        <div className="list-card">
           {due > 0 && (
             <a className="td-row" href="#/review">
               <span className="td-row-main"><span className="td-row-title">復習が {due} 問あります</span><span className="td-row-meta">忘れかけたころに解くと、長く覚えていられます。</span></span>
