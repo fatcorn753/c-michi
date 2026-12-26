@@ -43,21 +43,21 @@ export function Stepper({ code, result, predictFirst = false }: Props) {
 
   return (
     <div className="stack step-root" onKeyDown={onKey}>
-      <label className="td-check">
-        <span>予測してから見る</span>
-        <input className="td-switch" type="checkbox" role="switch" checked={predict} onChange={(e) => { setPredict(e.target.checked); setRevealed(true); }} />
-      </label>
       <div className="step-controls" role="group" aria-label="ステップ実行">
-        <button className="td-btn" data-icon-only type="button" aria-label="最初へ" onClick={() => go(0)} disabled={i === 0}><ChevronFirst className="icon" strokeWidth={1.75} aria-hidden /></button>
-        <button className="td-btn" data-icon-only type="button" aria-label="1 つ戻る(←)" onClick={() => go(i - 1)} disabled={i === 0}><ChevronLeft className="icon" strokeWidth={1.75} aria-hidden /></button>
-        <button className="td-btn" type="button" onClick={() => go(i + 1)} disabled={isLast && revealed}>
+        <button className="td-btn" data-size="sm" data-icon-only type="button" aria-label="最初へ" onClick={() => go(0)} disabled={i === 0}><ChevronFirst className="icon-sm" strokeWidth={1.75} aria-hidden /></button>
+        <button className="td-btn" data-size="sm" data-icon-only type="button" aria-label="1 つ戻る(←)" onClick={() => go(i - 1)} disabled={i === 0}><ChevronLeft className="icon-sm" strokeWidth={1.75} aria-hidden /></button>
+        <button className="td-btn" data-size="sm" data-variant="primary" type="button" onClick={() => go(i + 1)} disabled={isLast && revealed}>
           {predict && !revealed ? <><Eye className="icon-sm" strokeWidth={1.75} aria-hidden />答えを見る</> : <>次へ<ChevronRight className="icon-sm" strokeWidth={1.75} aria-hidden /></>}
         </button>
-        <button className="td-btn" data-icon-only type="button" aria-label="最後へ" onClick={() => go(last)} disabled={isLast}><ChevronLast className="icon" strokeWidth={1.75} aria-hidden /></button>
+        <button className="td-btn" data-size="sm" data-icon-only type="button" aria-label="最後へ" onClick={() => go(last)} disabled={isLast}><ChevronLast className="icon-sm" strokeWidth={1.75} aria-hidden /></button>
         <input type="range" min={0} max={last} value={i} onChange={(e) => { setRevealed(true); setI(+e.target.value); }} aria-label="何歩目かを選ぶ" />
         <span className="step-count" aria-live="polite">{i + 1} / {trace.length}</span>
+        <label className="step-predict">
+          <span>予測してから見る</span>
+          <input className="td-switch" type="checkbox" role="switch" checked={predict} onChange={(e) => { setPredict(e.target.checked); setRevealed(true); }} />
+        </label>
       </div>
-      {predict && !revealed && <p className="small muted" role="status">→ の行を実行すると、どの値がどう変わるか予想してから「答えを見る」を押してください。</p>}
+      {predict && !revealed && <p className="xs muted" role="status">→ の行を実行すると、どの値がどう変わるか予想してから「答えを見る」を押してください。</p>}
       <div className="stepper">
         <div className="stack">
           <CodeView code={code} current={s.line} errorLine={err?.line} />
@@ -68,7 +68,7 @@ export function Stepper({ code, result, predictFirst = false }: Props) {
           {s.event && <p className="step-event">{s.event}</p>}
         </div>
         <div className="stack">
-          <p className="small muted">{isLast ? '実行が終わった時点' : '→ の行を実行する前'}のメモリです。点線の箱は、まだ値を入れていない変数です。</p>
+          <p className="xs muted">{isLast ? '実行が終わった時点' : '→ の行を実行する前'}のメモリ（点線＝未初期化）</p>
           <MemoryView snap={s} prev={i > 0 ? trace[i - 1] : undefined} hideChanges={predict && !revealed} bad={err?.detail} />
           {err && <ErrorNotice error={err} />}
         </div>

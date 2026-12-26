@@ -75,16 +75,19 @@ function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; un
       <div className="lesson-head">
         <a href={`#/learn/${courseId}/${unitId}`} className="small back-link"><ArrowLeft {...ic} /> 単元の目次</a>
         <h1>{lesson.title}</h1>
-        <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={lesson.steps.length} aria-valuenow={i + 1} aria-label="レッスンの進み具合"><i style={{ width: `${((i + 1) / lesson.steps.length) * 100}%` }} /></div>
-        <p className="small muted num">{i + 1} / {lesson.steps.length}</p>
+        <div className="lesson-progress">
+          <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={lesson.steps.length} aria-valuenow={i + 1} aria-label="レッスンの進み具合"><i style={{ width: `${((i + 1) / lesson.steps.length) * 100}%` }} /></div>
+          <span className="xs muted num">{i + 1} / {lesson.steps.length}</span>
+        </div>
       </div>
       {step.kind === 'read' ? (
         <section className="stack">
-          <h2>{step.title}</h2>
-          <Md text={step.body} />
+          <div className={step.example ? 'lesson-brief' : 'stack'}>
+            <h2>{step.title}</h2>
+            <Md text={step.body} />
+          </div>
           {step.example && exampleRun && (
             <div className="stack">
-              <p className="small muted">例題です。「次へ」で 1 行ずつ動かして、メモリがどう変わるかを見てください。</p>
               <Stepper code={step.example} result={exampleRun} />
               {step.files && <FilesView files={step.files} label="例の前に置いたファイル" />}
             </div>
