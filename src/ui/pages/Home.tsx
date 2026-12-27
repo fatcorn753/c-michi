@@ -1,17 +1,42 @@
 import { ArrowRight, Cpu, Terminal } from 'lucide-react';
-import { store, useStore } from '../../learn/store';
-import { dueReviews } from '../../learn/catalog';
+import { store, useStore, type State } from '../../learn/store';
+import { dueReviews, lessonProgress, unitOpen } from '../../learn/catalog';
 import { COURSES } from '../../content';
 import { InfoNote } from '../RunPanel';
 
 const ic = { className: 'icon', strokeWidth: 1.75, 'aria-hidden': true } as const;
 
+/** 次に進むべきレッスン(または確認テスト)への直行先を探す */
+function findResume(s: State): { href: string; title: string; meta: string } | null {
+  for (const c of COURSES) {
+    for (let i = 0; i < c.units.length; i++) {
+      const u = c.units[i];
+      if (!unitOpen(s, c, i) || s.passed[u.id] !== undefined) continue;
+      const todoLesson = u.lessons.find((l) => lessonProgress(s, c.id, u.id, l.id, l.steps.length) < l.steps.length);
+      if (todoLesson) {
+        return {
+          href: `#/learn/${c.id}/${u.id}/${todoLesson.id}`,
+          title: `続き: ${u.title} — ${todoLesson.title}`,
+          meta: u.summary,
+        };
+      }
+      if (u.check.length > 0) {
+        return {
+          href: `#/check/${c.id}/${u.id}`,
+          title: `続き: ${u.title} — 確認テスト`,
+          meta: 'レッスンを終えました。確認テストに合格すると次の単元が開きます。',
+        };
+      }
+    }
+  }
+  return null;
+}
+
 export function Home() {
   const s = useStore();
   const started = s.track !== null;
   const due = dueReviews(s).length;
-  const main = COURSES[0];
-  const next = main.units.find((u) => s.passed[u.id] === undefined);
+  const resume = findResume(s);
 
   if (!started) {
     return (
@@ -47,17 +72,7 @@ export function Home() {
   return (
     <div className="page page-narrow">
       <h1>{returning ? 'おかえりなさい' : '準備ができました'}</h1>
-      {s.tests.length === 0 && (
-        <section className="td-card stack" aria-labelledby="diag-h">
-          <h2 id="diag-h">まず 10 分の診断テスト</h2>
-          <p className="muted">いまの力を測って、どの単元から始めればよいかを決めます。C 言語がまったく初めてなら「診断せずに最初から始める」がおすすめです。</p>
-          <div className="row row-end">
-            <a className="td-btn" href="#/course">診断せずに最初から始める</a>
-            <a className="td-btn" data-variant="primary" href="#/diag">診断テストを始める</a>
-          </div>
-        </section>
-      )}
-      {s.tests.length > 0 && (
+      {returning && (
         <div className="list-card">
           {due > 0 && (
             <a className="td-row" href="#/review">
@@ -65,18 +80,28 @@ export function Home() {
               <ArrowRight className="icon" strokeWidth={1.75} aria-hidden />
             </a>
           )}
-          {next ? (
-            <a className="td-row" href={`#/learn/main/${next.id}`}>
-              <span className="td-row-main"><span className="td-row-title">続き: {next.title}</span><span className="td-row-meta">{next.summary}</span></span>
+          {resume ? (
+            <a className="td-row" href={resume.href}>
+              <span className="td-row-main"><span className="td-row-title">{resume.title}</span><span className="td-row-meta">{resume.meta}</span></span>
               <ArrowRight className="icon" strokeWidth={1.75} aria-hidden />
             </a>
           ) : (
             <a className="td-row" href="#/course">
-              <span className="td-row-main"><span className="td-row-title">本編を終えました。作品コースへ進みましょう</span></span>
+              <span className="td-row-main"><span className="td-row-title">全コースを終えました。自由に復習や応用へ進みましょう</span></span>
               <ArrowRight className="icon" strokeWidth={1.75} aria-hidden />
             </a>
           )}
         </div>
+      )}
+      {s.tests.length === 0 && (
+        <section className="td-card stack" aria-labelledby="diag-h">
+          <h2 id="diag-h">{returning ? '診断テスト(任意)' : 'まず 10 分の診断テスト'}</h2>
+          <p className="muted">いまの力を測って、どの単元から始めればよいかを決めます。C 言語がまったく初めてなら「診断せずに最初から始める」がおすすめです。</p>
+          <div className="row row-end">
+            {!returning && <a className="td-btn" href="#/course">診断せずに最初から始める</a>}
+            <a className="td-btn" data-variant={returning ? undefined : 'primary'} href="#/diag">診断テストを始める</a>
+          </div>
+        </section>
       )}
       {s.track === 'mcu' && <InfoNote><p>マイコンの作品コースは準備中です。本編のポインタまで終えると、マイコンのプログラムを読むための力がそろいます。</p></InfoNote>}
       <p className="small muted">

@@ -1,7 +1,7 @@
 /* c-michi 固有の見た目。シンプルで視認性の高いレイアウトと学習部品 */
 
-.app { display: grid; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 720px) { .app { grid-template-columns: 212px 1fr; } }
+.app { display: grid; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+@media (min-width: 720px) { .app { grid-template-columns: 212px 1fr; grid-template-rows: 1fr; } }
 
 /* ---------- サイドバー ---------- */
 .side {
@@ -156,6 +156,8 @@ details[open] > summary { margin-bottom: var(--space-3); }
   margin-right: var(--space-3); text-align: right; color: var(--text-secondary); user-select: none;
   border-right: 1px solid var(--border-subtle);
 }
+.code-view[data-no-ln] .code-line { padding-left: var(--space-3); }
+.code-view[data-no-ln] .code-line::before { display: none; }
 .code-line[data-current] { background: var(--accent-tint); border-left-color: var(--accent-solid); }
 .code-line[data-current]::before { content: '→ ' counter(ln); color: var(--accent-text); font-weight: var(--weight-bold); }
 .code-line[data-error] { background: var(--error-tint); border-left-color: var(--error-text); }
@@ -325,6 +327,14 @@ details[open] > summary { margin-bottom: var(--space-3); }
   background: var(--bg-canvas); border: 1px solid var(--border-control); border-radius: var(--radius-sm);
   padding: 0 0 0 var(--space-3); font-family: var(--font-mono); font-size: var(--text-sm); white-space: pre; min-height: var(--touch-min);
 }
+.parsons li.parsons-pool-item { padding: 0; }
+.parsons .parsons-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  width: 100%; min-height: var(--touch-min); padding: 0 var(--space-3);
+  border: 0; background: transparent; color: var(--text-primary); text-align: left; font: inherit;
+}
+.parsons .parsons-pick:hover { background: var(--bg-subtle); }
+.parsons li button[aria-disabled='true'] { opacity: 0.35; cursor: not-allowed; }
 .parsons li[draggable='true'] { cursor: grab; }
 .parsons li[data-dragging] { opacity: 0.5; }
 .parsons li .code { flex: 1; overflow-x: auto; }
@@ -341,7 +351,7 @@ details[open] > summary { margin-bottom: var(--space-3); }
   padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-sm);
 }
 .fill-code input {
-  font-family: var(--font-mono); font-size: var(--text-sm); min-width: 4ch; padding: 2px var(--space-2);
+  font-family: var(--font-mono); font-size: var(--text-sm); min-width: 6ch; max-width: 100%; padding: 2px var(--space-2);
   border: 1px solid var(--border-control); border-radius: var(--radius-sm);
   background: var(--bg-canvas); color: var(--text-primary);
 }

@@ -7,7 +7,7 @@ import { parse } from './parser';
 import { check, literalFormat, type Warning } from './sema';
 import { formatPrintf } from './format';
 import { snapshot, type Snapshot } from './snapshot';
-import { T, arithResult, decay, intRange, isInt, ptrTo, sizeOf, typeName, wrapInt, type CType } from './types';
+import { T, arithResult, decay, intRange, isInt, promote, ptrTo, sizeOf, typeName, wrapInt, type CType } from './types';
 
 export interface RunOptions {
   stdin?: string;
@@ -321,12 +321,17 @@ class Interp {
       if (n > 1_000_000) throw new CError('runtime', `配列「${sym.name}」が大きすぎます(${n} 要素)。`, d.line, 0, 'other');
       ty = { k: 'array', of: (sym.ty as { of: CType }).of, len: n };
       size = sizeOf(ty);
-      this.vlaTypes.set(sym.id, ty);
+      const cur = this.frames[this.frames.length - 1];
+      if (cur) {
+        let m = this.vlaFrames.get(cur);
+        if (!m) { m = new Map(); this.vlaFrames.set(cur, m); }
+        m.set(sym.id, ty);
+      }
     }
     const b = this.allocLocal(sym, d.line, size);
     if (d.init) this.initVar(b, ty, d.init);
   }
-  private vlaTypes = new Map<number, CType>();
+  private vlaFrames = new WeakMap<Frame, Map<number, CType>>();
 
   private initVar(b: Block, ty: CType, init: Expr, off = 0) {
     const p = { b: b.id, o: off };
@@ -378,7 +383,11 @@ class Interp {
   }
 
   private typeOf(e: Expr): CType {
-    if (e.k === 'id' && e.sym && this.vlaTypes.has(e.sym.id)) return this.vlaTypes.get(e.sym.id)!;
+    if (e.k === 'id' && e.sym) {
+      const cur = this.frames[this.frames.length - 1];
+      const vt = cur ? this.vlaFrames.get(cur)?.get(e.sym.id) : undefined;
+      if (vt) return vt;
+    }
     return e.ty!;
   }
 
@@ -470,7 +479,11 @@ class Interp {
         const p = this.loc(e.e);
         const old = this.mem.load(p, ty, e.line, `「${describe(e.e)}」の`);
         const d = e.op === '++' ? 1 : -1;
-        const nv = isPtr(old) ? { b: old.b, o: old.o + d * sizeOf((ty as { to: CType }).to) } : this.checkOverflow(old + d, ty, e.line);
+        const nv = isPtr(old)
+          ? { b: old.b, o: old.o + d * sizeOf((ty as { to: CType }).to) }
+          : ty.k === 'int'
+            ? wrapInt(this.checkOverflow(old + d, promote(ty), e.line), ty)
+            : this.checkOverflow(old + d, ty, e.line);
         this.mem.store(p, ty, nv, e.line);
         return e.prefix ? this.mem.load(p, ty, e.line) : old;
       }
@@ -701,7 +714,7 @@ class Interp {
         const s = formatPrintf(fmt, a.slice(2), e.args.slice(2).map((x) => decay(x.ty!)), {
           str: (p) => this.str(p, L, 'fprintf の %s'),
           addr: (p) => this.mem.addr(p),
-        }, L);
+        }, L, 'fprintf');
         this.mem.disk.set(h.name, (this.mem.disk.get(h.name) ?? '') + s);
         return s.length;
       }
@@ -714,9 +727,10 @@ class Interp {
       case 'strlen': return this.str(a[0], L, 'strlen').length;
       case 'strcpy': { const s = this.str(a[1], L, 'strcpy'); this.writeStr(ptr(0), s, L, 'strcpy'); return a[0]; }
       case 'strncpy': {
-        const n = num(2), dst = ptr(0);
+        const n = num(2), dst = ptr(0), src = ptr(1);
+        if (n < 0) throw new CError('runtime', `strncpy に負の長さ(${n})が渡されました。`, L, 0, 'other');
         let s = '';
-        for (let i = 0; i < n; i++) { const c = this.mem.byte({ b: (a[1] as Ptr).b, o: (a[1] as Ptr).o + i }, L, 'strncpy'); if (!c) break; s += String.fromCharCode(c); }
+        for (let i = 0; i < n; i++) { const c = this.mem.byte({ b: src.b, o: src.o + i }, L, 'strncpy'); if (!c) break; s += String.fromCharCode(c); }
         for (let i = 0; i < n; i++) this.mem.setByte({ b: dst.b, o: dst.o + i }, i < s.length ? s.charCodeAt(i) : 0, L);
         return a[0];
       }
@@ -740,9 +754,13 @@ class Interp {
       }
       case 'realloc': {
         const old = ptr(0), size = num(1);
+        if (size < 0 || size > 16_000_000) throw new CError('runtime', `realloc で ${size} バイトを確保しようとしました。大きさの計算(sizeof の掛け算など)を確かめてください。`, L, 0, 'other');
+        const ob = old.b !== 0 ? this.mem.check(old, 0, L, false) : undefined;
+        if (ob && (ob.kind !== 'heap' || old.o !== 0)) {
+          throw new CError('runtime', 'malloc / realloc で確保した先頭以外のポインタを realloc に渡しました。', L, 0, 'bad-pointer');
+        }
         const nb = this.mem.alloc('heap', size, `realloc(${size})`, L);
-        if (old.b !== 0) {
-          const ob = this.mem.check(old, 0, L, false);
+        if (ob) {
           const n = Math.min(ob.size, size);
           nb.bytes.set(ob.bytes.subarray(0, n)); nb.init.set(ob.init.subarray(0, n));
           for (const [k, v] of ob.ptrs) if (k + 8 <= n) nb.ptrs.set(k, v);
@@ -754,14 +772,14 @@ class Interp {
       case 'free': this.mem.free(ptr(0), L); return undefined;
       case 'memset': {
         const p = ptr(0), n = num(2);
+        if (n < 0) throw new CError('runtime', `memset に負の長さ(${n})が渡されました。`, L, 0, 'other');
         for (let i = 0; i < n; i++) this.mem.setByte({ b: p.b, o: p.o + i }, num(1), L);
         return p;
       }
       case 'memcpy': {
         const d = ptr(0), s = ptr(1), n = num(2);
-        const sb = this.mem.check(s, n, L, false), db = this.mem.check(d, n, L, true);
-        for (let i = 0; i < n; i++) { db.bytes[d.o + i] = sb.bytes[s.o + i]; db.init[d.o + i] = sb.init[s.o + i]; }
-        for (const [k, v] of sb.ptrs) if (k >= s.o && k + 8 <= s.o + n) db.ptrs.set(d.o + (k - s.o), v);
+        if (n < 0) throw new CError('runtime', `memcpy に負の長さ(${n})が渡されました。`, L, 0, 'other');
+        this.mem.copy(d, s, n, L);
         return d;
       }
       case 'abs': return Math.abs(num(0));

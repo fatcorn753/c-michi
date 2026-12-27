@@ -8,20 +8,23 @@ interface Helpers {
   addr: (p: Ptr) => number;
 }
 
-export function formatPrintf(fmt: string, args: Value[], tys: CType[], h: Helpers, line: number): string {
+export function formatPrintf(fmt: string, args: Value[], tys: CType[], h: Helpers, line: number, fnName = 'printf'): string {
   let out = '';
   let ai = 0;
-  const re = /%([-+ #0]*)(\*|\d+)?(?:\.(\*|\d*))?(hh|h|ll|l|z)?([diouxXcsfFeEgGp%])/g;
+  const re = /%([-+ #0]*)(\*|\d+)?(?:\.(\*|\d*))?(hh|h|ll|l|z)?([diouxXcsfFeEgGpn%])/g;
   let last = 0;
   for (let m = re.exec(fmt); m; m = re.exec(fmt)) {
     out += fmt.slice(last, m.index);
     last = re.lastIndex;
     const [, flags, w, prec, , conv] = m;
     if (conv === '%') { out += '%'; continue; }
+    if (conv === 'n') {
+      throw new CError('runtime', `${fnName} の書式に危険な「%n」(メモリへの書き込み)が含まれています。入力をそのまま書式に渡していないか確かめてください。`, line, 0, 'other');
+    }
     const width = w === '*' ? Number(args[ai++]) : w ? parseInt(w, 10) : 0;
     const precision = prec === undefined ? undefined : prec === '*' ? Number(args[ai++]) : parseInt(prec || '0', 10);
     if (ai >= args.length) {
-      throw new CError('runtime', `printf の書式に「%${conv}」がありますが、表示する値が渡されていません。`, line, 0, 'other');
+      throw new CError('runtime', `${fnName} の書式に「%${conv}」がありますが、表示する値が渡されていません。`, line, 0, 'other');
     }
     const v = args[ai];
     const ty = tys[ai];

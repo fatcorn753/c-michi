@@ -197,10 +197,20 @@ class Parser {
           let pname = '';
           const ptok = this.t;
           if (this.t.kind === 'id') pname = this.next().text;
-          // int a[] や int a[10] の引数はポインタになる
+          // int a[] や int a[][3] の仮引数は、最初の 1 次元目だけポインタになり、2 次元目以降は配列型を保つ
+          const pdims: (Expr | null)[] = [];
           while (this.accept('[')) {
-            if (!this.is(']')) this.expr();
+            pdims.push(this.is(']') ? null : this.expr());
             this.expect(']');
+          }
+          if (pdims.length > 0) {
+            for (let k = pdims.length - 1; k >= 1; k--) {
+              const de = pdims[k];
+              if (de === null) this.fail('2 次元目以降の配列引数の大きさは、定数で書いてください。', ptok);
+              const cv = this.constValue(de);
+              if (cv === null || cv <= 0) this.fail('2 次元目以降の配列引数の大きさは、1 以上の定数で書いてください。', ptok);
+              pt = { k: 'array', of: pt, len: cv };
+            }
             pt = ptrTo(pt);
           }
           params.push({ name: pname, ty: pt, line: ptok.line, col: ptok.col });

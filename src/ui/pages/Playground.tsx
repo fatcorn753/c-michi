@@ -13,7 +13,7 @@ export function Playground() {
   const [code, setCode] = useState(() => { try { return localStorage.getItem(KEY) ?? EXAMPLES[0].code; } catch { return EXAMPLES[0].code; } });
   const [selectedEx, setSelectedEx] = useState('');
   const [stdin, setStdin] = useState('');
-  const [result, setResult] = useState<{ code: string; run: RunResult } | null>(null);
+  const [result, setResult] = useState<{ code: string; stdin: string; run: RunResult } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -25,12 +25,13 @@ export function Playground() {
     if (busy) return;
     setBusy(true);
     const snap = code;
-    const r = await runAsync(snap, { stdin, trace: true });
-    setResult({ code: snap, run: r });
+    const snapIn = stdin;
+    const r = await runAsync(snap, { stdin: snapIn, trace: true });
+    setResult({ code: snap, stdin: snapIn, run: r });
     setBusy(false);
   };
 
-  const editedAfterRun = result !== null && result.code !== code;
+  const editedAfterRun = result !== null && (result.code !== code || result.stdin !== stdin);
 
   return (
     <div className="page">
@@ -82,7 +83,10 @@ export function Playground() {
 
       {result && result.run.trace.length > 1 && (
         <section className="stack" aria-labelledby="step-h">
-          <h2 id="step-h">1 行ずつ見る</h2>
+          <div className="row">
+            <h2 id="step-h">1 行ずつ見る</h2>
+            {editedAfterRun && <span className="td-badge" data-tone="warning">編集前の結果を表示中（再実行で更新）</span>}
+          </div>
           <Stepper code={result.code} result={result.run} />
         </section>
       )}

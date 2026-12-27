@@ -246,3 +246,40 @@ describe('ファイル入出力', () => {
     expect(runF('int q = 0; FILE *fp = fopen("a.txt", "r"); fscanf(fp, "%d", q); fclose(fp);', { 'a.txt': '1' }).warnings[0].msg).toContain('fscanf の 3 番目');
   });
 });
+
+describe('境界・回帰テスト', () => {
+  it('realloc に負サイズを渡しても stack-overflow にならず適切に止める', () => {
+    const r = run(main('int *p = malloc(4); p = realloc(p, -1); free(p);'));
+    expect(r.error?.code).toBe('other');
+    expect(r.error?.message).toContain('realloc');
+  });
+  it('strncpy に 0(NULL) を渡しても内部エラーにならず null-deref で止める', () => {
+    const r = run(main('char dst[8]; strncpy(dst, 0, 4);'));
+    expect(r.error?.code).toBe('null-deref');
+  });
+  it('memcpy でポインタ領域を上書きすると古いポインタ参照が消える', () => {
+    const r = run(main('int x = 42; int *p = &x; long zero = 0; memcpy(&p, &zero, sizeof(p)); printf("%p\\n", p);'));
+    expect(r.error).toBeUndefined();
+    expect(r.stdout).toBe('(nil)\n');
+  });
+  it('2 次元配列の仮引数 int a[][3] を正しく扱える', () => {
+    const r = run('#include <stdio.h>\nint pick(int a[][3]) { return a[1][2]; }\nint main(void) { int m[2][3] = {{1,2,3},{4,5,6}}; printf("%d\\n", pick(m)); return 0; }');
+    expect(r.error).toBeUndefined();
+    expect(r.warnings).toEqual([]);
+    expect(r.stdout).toBe('6\n');
+  });
+  it('再帰関数内の VLA で sizeof が深い再帰段に上書きされない', () => {
+    const r = run('#include <stdio.h>\nvoid f(int n) { int a[n]; if (n > 1) f(n - 1); printf("%zu ", sizeof(a)); }\nint main(void) { f(3); return 0; }');
+    expect(r.error).toBeUndefined();
+    expect(r.stdout).toBe('4 8 12 ');
+  });
+  it('char の ++ は整数拡張されて wrap される', () => {
+    const r = run(main('char c = 127; c++; printf("%d\\n", c);'));
+    expect(r.error).toBeUndefined();
+    expect(r.stdout).toBe('-128\n');
+  });
+  it('printf の %n や fprintf の非リテラル書式を検出する', () => {
+    expect(run(main('char s[8] = "%n"; printf(s);')).error?.message).toContain('%n');
+    expect(run(main('char s[8] = "hi"; FILE *fp = fopen("a.txt", "w"); fprintf(fp, s); fclose(fp);')).warnings[0]?.msg).toContain('fprintf');
+  });
+});

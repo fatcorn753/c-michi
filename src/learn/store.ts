@@ -73,6 +73,14 @@ let state: State = typeof localStorage === 'undefined' ? fresh() : load();
 const subs = new Set<() => void>();
 let saveError = false;
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    state = load();
+    subs.forEach((f) => f());
+  });
+}
+
 function commit(next: State) {
   state = next;
   try {

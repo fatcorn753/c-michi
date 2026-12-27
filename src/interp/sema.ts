@@ -526,6 +526,9 @@ class Sema {
     if (e.name === 'printf' && e.args.length === 1 && !literalFormat(e.args[0])) {
       this.warn(e.line, `printf の書式に「${exprText(e.args[0])}」を直接渡しています。中に % があると書式として読まれます。文字列を出すだけなら printf("%s", ${exprText(e.args[0])}) と書いてください。`);
     }
+    if (e.name === 'fprintf' && e.args.length === 2 && !literalFormat(e.args[1])) {
+      this.warn(e.line, `fprintf の書式に「${exprText(e.args[1])}」を直接渡しています。中に % があると書式として読まれます。文字列を出すだけなら fprintf(${exprText(e.args[0])}, "%s", ${exprText(e.args[1])}) と書いてください。`);
+    }
     if (user && !user.fn && !this.prog.funcs.some((f) => f.name === e.name)) {
       this.err(e, `関数「${e.name}」は宣言だけされていて、中身(定義)がありません。`);
     }
@@ -536,12 +539,17 @@ class Sema {
   /** argBase は書式より前の引数の数(fprintf・fscanf の FILE * の分) */
   private checkFormat(e: Expr & { k: 'call' }, fmt: string, args: CType[], argBase = 0) {
     const isScan = e.name === 'scanf' || e.name === 'fscanf';
-    const specs = [...fmt.matchAll(/%[-+ #0]*(\*|\d+)?(?:\.(\*|\d+))?(hh|h|ll|l|z)?([diouxXcsfFeEgGp%])/g)].filter((m) => m[4] !== '%');
-    if (specs.length !== args.length) {
-      this.warn(e.line, `${e.name} の書式には % が ${specs.length} 個ありますが、値は ${args.length} 個渡しています。数をそろえてください。`);
+    const specs = [...fmt.matchAll(/%[-+ #0]*(\*|\d+)?(?:\.(\*|\d*))?(hh|h|ll|l|z)?([diouxXcsfFeEgGp%])/g)].filter((m) => m[4] !== '%');
+    const needArgs = specs.reduce((n, m) => n + 1 + (!isScan && m[1] === '*' ? 1 : 0) + (!isScan && m[2] === '*' ? 1 : 0), 0);
+    if (needArgs !== args.length) {
+      this.warn(e.line, `${e.name} の書式には値が ${needArgs} 個必要ですが、${args.length} 個渡しています。数をそろえてください。`);
     }
-    specs.forEach((m, i) => {
-      const a = args[i];
+    let ai = 0;
+    specs.forEach((m) => {
+      if (!isScan && m[1] === '*') ai++;
+      if (!isScan && m[2] === '*') ai++;
+      const a = args[ai];
+      const i = ai++;
       if (!a) return;
       const conv = m[4], len = m[3] ?? '';
       if (isScan) {

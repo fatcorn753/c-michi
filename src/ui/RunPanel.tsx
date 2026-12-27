@@ -44,7 +44,7 @@ export function RunPanel({ result, showOutput = true }: { result: RunResult; sho
           <AlertTriangle {...ic} />
           <div>
             <p className="td-notice-title">閉じ忘れたファイル</p>
-            <p>{result.unclosed.map((u) => `${u.line} 行目で開いた ${u.name}`).join('、')}が、fclose されないまま終わりました。使い終わったら fclose してください。</p>
+            <p>{result.unclosed.map((u) => `${u.line} 行目で開いた「${u.name}」`).join('、')}が、fclose されないまま終わりました。使い終わったら fclose してください。</p>
           </div>
         </div>
       )}

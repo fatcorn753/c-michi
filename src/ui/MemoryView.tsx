@@ -28,7 +28,7 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
     const m = new Map<string, string>();
     if (!prev) return m;
     const all: VarView[] = [...prev.globals, ...prev.frames.flatMap((f) => f.vars), ...prev.heap];
-    for (const v of all) v.cells.forEach((c, i) => m.set(`${v.blockId}:${i}`, c.text));
+    for (const v of all) v.cells.forEach((c) => m.set(`${v.blockId}:${c.off}`, c.text));
     return m;
   }, [prev]);
 
@@ -44,11 +44,19 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
         if (!target) return;
         const a = src.getBoundingClientRect(), b = target.getBoundingClientRect();
         const x1 = a.right - origin.left, y1 = a.top + a.height / 2 - origin.top;
-        const x2 = b.left + b.width / 2 - origin.left, y2 = b.top - origin.top;
-        const toBelow = b.top > a.bottom;
-        const ty = toBelow ? y2 : b.bottom - origin.top;
-        const bend = Math.max(30, Math.abs(x2 - x1) / 3);
-        out.push({ d: `M${x1},${y1} C${x1 + bend},${y1} ${x2},${toBelow ? ty - bend : ty + bend} ${x2},${ty}`, bad: src.dataset.ptrBad === '1' });
+        const toRight = b.left > a.right + 12;
+        if (toRight) {
+          // 隣カラム(例: スタック→ヒープ)にあるときはターゲット左端へ繋ぎ、下の折り返しセルを横切らないようにする
+          const x2 = b.left - origin.left, y2 = b.top + b.height / 2 - origin.top;
+          const bend = Math.max(24, Math.abs(x2 - x1) / 3);
+          out.push({ d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`, bad: src.dataset.ptrBad === '1' });
+        } else {
+          const x2 = b.left + b.width / 2 - origin.left, y2 = b.top - origin.top;
+          const toBelow = b.top > a.bottom;
+          const ty = toBelow ? y2 : b.bottom - origin.top;
+          const bend = Math.max(30, Math.abs(x2 - x1) / 3);
+          out.push({ d: `M${x1},${y1} C${x1 + bend},${y1} ${x2},${toBelow ? ty - bend : ty + bend} ${x2},${ty}`, bad: src.dataset.ptrBad === '1' });
+        }
       });
       setArrows(out);
     };
@@ -79,8 +87,9 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
       <div className="mem-cells" role="list" aria-label={`${v.name} の中身`}>
         {v.cells.map((c, i) => {
           const key = `${v.blockId}:${i}`;
-          const changed = prev !== undefined && prevCells.get(key) !== undefined && prevCells.get(key) !== c.text;
-          const fresh = prev !== undefined && prevCells.get(key) === undefined && kind === 'var';
+          const prevVal = prevCells.get(`${v.blockId}:${c.off}`);
+          const changed = prev !== undefined && prevVal !== undefined && prevVal !== c.text;
+          const fresh = prev !== undefined && prevVal === undefined && kind === 'var';
           const masked = hideChanges && (changed || fresh);
           const isBad = bad?.blockId === v.blockId && bad.offset !== undefined &&
             bad.offset >= c.off && bad.offset < c.off + c.size;

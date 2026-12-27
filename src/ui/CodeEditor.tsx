@@ -144,7 +144,7 @@ function highlightLine(line: string): React.ReactNode {
 }
 
 /** 読むだけのコード表示。行番号付きで、指定した行に印を付ける */
-export function CodeView({ code, current, errorLine, warnLines }: { code: string; current?: number; errorLine?: number; warnLines?: number[] }) {
+export function CodeView({ code, current, errorLine, warnLines, noLineNumbers }: { code: string; current?: number; errorLine?: number; warnLines?: number[]; noLineNumbers?: boolean }) {
   const ref = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (!current) return;
@@ -153,7 +153,7 @@ export function CodeView({ code, current, errorLine, warnLines }: { code: string
     el?.scrollIntoView({ block: 'nearest' });
   }, [current]);
   return (
-    <pre className="code-view" ref={ref} aria-label="コード">
+    <pre className="code-view" data-no-ln={noLineNumbers ? '' : undefined} ref={ref} aria-label="コード">
       {code.replace(/\n$/, '').split('\n').map((l, i) => (
         <span
           key={i}

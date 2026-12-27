@@ -20,10 +20,23 @@ export const findUnit = (courseId: string, unitId: string) => findCourse(courseI
 
 /** 各作品コースの最初の単元を開くのに必要な前提単元 ID */
 const COURSE_PREREQ: Record<string, string[]> = {
-  project: ['loop'],
+  wc: ['loop'],
   zaiko: ['array'],
   memsafe: ['ptr', 'structs'],
 };
+
+/** 作品コースの先頭単元を開くための前提単元名一覧 */
+export function coursePrereqLabels(courseId: string): string[] {
+  const req = COURSE_PREREQ[courseId];
+  if (!req) return [];
+  return req.map((id) => {
+    for (const c of COURSES) {
+      const u = c.units.find((x) => x.id === id);
+      if (u) return `${c.id === 'main' ? '本編' : c.title}「${u.title}」`;
+    }
+    return id;
+  });
+}
 
 /** 単元が開いているか。前の単元の確認テストに合格しているか、診断で飛ばしてよいと分かっていれば開く */
 export function unitOpen(s: State, course: Course, index: number): boolean {

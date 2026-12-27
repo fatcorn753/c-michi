@@ -97,8 +97,13 @@ function Predict({ p, report, giveUp }: { p: Problem & { type: 'predict' } } & C
       <FilesView files={p.files} />
       <div className="td-field">
         <label className="td-label" htmlFor={`pr-${p.id}`}>このプログラムの出力</label>
-        <textarea className="td-input" id={`pr-${p.id}`} rows={3} value={ans} onChange={(e) => setAns(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} readOnly={!!res} />
-        <p className="td-help">改行も含めて、画面に出る文字をそのまま書いてください。</p>
+        <textarea
+          className="td-input" id={`pr-${p.id}`} rows={3} value={ans}
+          onChange={(e) => setAns(e.target.value)}
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !res) { e.preventDefault(); check(); } }}
+          spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} readOnly={!!res}
+        />
+        <p className="td-help">複数行が出るときは改行して書いてください（最後の改行は省略してもかまいません）。</p>
       </div>
       {!res ? (
         <div className="row row-end">
@@ -110,10 +115,14 @@ function Predict({ p, report, giveUp }: { p: Problem & { type: 'predict' } } & C
           <Verdict ok={res.ok} neutral={res.dontKnow} title={res.dontKnow ? '実際の出力' : res.ok ? '正解です' : '予測と違いました'}>
             {!res.ok && <p>{res.dontKnow ? '「1 行ずつ動きを見る」で、なぜこの出力になるかを確かめてください。' : '実際の出力と比べて、どこで考えがずれたかを 1 行ずつ確かめてください。'}</p>}
           </Verdict>
-          <div className="diff">
-            <div><p className="label-sm">あなたの予測</p><pre className="output">{ans}</pre></div>
+          {res.dontKnow ? (
             <div><p className="label-sm">実際の出力</p><pre className="output">{res.run.stdout}</pre></div>
-          </div>
+          ) : (
+            <div className="diff">
+              <div><p className="label-sm">あなたの予測</p><pre className="output">{ans}</pre></div>
+              <div><p className="label-sm">実際の出力</p><pre className="output">{res.run.stdout}</pre></div>
+            </div>
+          )}
           <Explain text={p.explain} />
           {!step ? (
             <div><button className="td-btn" type="button" onClick={() => setStep(true)}>1 行ずつ動きを見る</button></div>
@@ -140,6 +149,18 @@ function Choice({ p, report, giveUp }: { p: Problem & { type: 'choice' } } & Com
     else if (i === p.answer) report(false, true);
     setPicked([...picked, i]);
   };
+  useEffect(() => {
+    if (solved) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= p.choices.length) { e.preventDefault(); pick(n - 1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const last = picked[picked.length - 1];
   const answerWhy = p.choices[p.answer].why;
   const showWhyOnReveal = answerWhy && answerWhy !== 'そのとおりです。';
@@ -273,8 +294,19 @@ function Parsons({ p, seed, report, giveUp }: { p: Problem & { type: 'parsons' }
   const [grade, setGrade] = useState<Grade | null>(null);
   const [tries, setTries] = useState(0);
   const [shown, setShown] = useState(false);
+  const poolRef = useRef<HTMLUListElement>(null);
+  const ansRef = useRef<HTMLOListElement>(null);
   const ref = referenceCode(p);
   const code = [p.before ?? '', ...ans.map((a) => a.text), p.after ?? ''].filter(Boolean).join('\n');
+  const focusItem = (list: HTMLElement | null, idx: number) => {
+    requestAnimationFrame(() => {
+      const items = list?.querySelectorAll<HTMLButtonElement>('li > button:first-of-type, li button');
+      if (!items || items.length === 0) return;
+      const lis = list?.querySelectorAll<HTMLLIElement>('li');
+      const targetLi = lis?.[Math.max(0, Math.min(idx, (lis?.length ?? 1) - 1))];
+      targetLi?.querySelector<HTMLButtonElement>('button')?.focus();
+    });
+  };
   const move = (i: number, d: number) => {
     const a = [...ans];
     const j = i + d;
@@ -292,29 +324,45 @@ function Parsons({ p, seed, report, giveUp }: { p: Problem & { type: 'parsons' }
       <div className="parsons">
         <div>
           <p className="label-sm">使える行(使わない行も混ざっています)</p>
-          <ul aria-label="使える行">
-            {pool.map((it) => (
-              <li key={it.id}>
-                <span className="code">{it.text}</span>
-                <button type="button" aria-label={`「${it.text.trim()}」を答えに加える`} onClick={() => { setPool(pool.filter((x) => x.id !== it.id)); setAns([...ans, it]); setGrade(null); }}><Plus className="icon-sm" {...ic} /></button>
+          <ul ref={poolRef} aria-label="使える行">
+            {pool.map((it, idx) => (
+              <li key={it.id} className="parsons-pool-item">
+                <button
+                  type="button" className="parsons-pick"
+                  aria-label={`「${it.text.trim()}」を答えに加える`}
+                  onClick={() => {
+                    const nextPool = pool.filter((x) => x.id !== it.id);
+                    setPool(nextPool); setAns([...ans, it]); setGrade(null);
+                    if (nextPool.length > 0) focusItem(poolRef.current, idx);
+                    else focusItem(ansRef.current, ans.length);
+                  }}
+                >
+                  <span className="code">{it.text}</span>
+                  <Plus className="icon-sm" {...ic} />
+                </button>
               </li>
             ))}
           </ul>
         </div>
         <div>
           <p className="label-sm">あなたの答え(上から順に実行されます)</p>
-          {p.before && <CodeView code={p.before} />}
-          <ol aria-label="あなたの答え">
+          {p.before && <CodeView code={p.before} noLineNumbers />}
+          <ol ref={ansRef} aria-label="あなたの答え">
             {ans.map((it, i) => (
               <li key={it.id}>
                 <span className="code">{it.text}</span>
-                <button type="button" disabled={i === 0} aria-label={`「${it.text.trim()}」を上へ`} onClick={() => move(i, -1)}><ArrowUp className="icon-sm" {...ic} /></button>
-                <button type="button" disabled={i === ans.length - 1} aria-label={`「${it.text.trim()}」を下へ`} onClick={() => move(i, 1)}><ArrowDown className="icon-sm" {...ic} /></button>
-                <button type="button" aria-label={`「${it.text.trim()}」を戻す`} onClick={() => { setAns(ans.filter((x) => x.id !== it.id)); setPool([...pool, it]); setGrade(null); }}><X className="icon-sm" {...ic} /></button>
+                <button type="button" aria-disabled={i === 0} aria-label={`「${it.text.trim()}」を上へ`} onClick={() => i > 0 && move(i, -1)}><ArrowUp className="icon-sm" {...ic} /></button>
+                <button type="button" aria-disabled={i === ans.length - 1} aria-label={`「${it.text.trim()}」を下へ`} onClick={() => i < ans.length - 1 && move(i, 1)}><ArrowDown className="icon-sm" {...ic} /></button>
+                <button type="button" aria-label={`「${it.text.trim()}」を戻す`} onClick={() => {
+                  const nextAns = ans.filter((x) => x.id !== it.id);
+                  setAns(nextAns); setPool([...pool, it]); setGrade(null);
+                  if (nextAns.length > 0) focusItem(ansRef.current, i);
+                  else focusItem(poolRef.current, 0);
+                }}><X className="icon-sm" {...ic} /></button>
               </li>
             ))}
           </ol>
-          {p.after && <CodeView code={p.after} />}
+          {p.after && <CodeView code={p.after} noLineNumbers />}
         </div>
       </div>
       {!grade?.ok && !shown && (
@@ -353,7 +401,7 @@ function Fill({ p, report, giveUp }: { p: Problem & { type: 'fill' } } & Common)
               <input
                 aria-label={`${i + 1} 番目の空欄`} value={vals[i]} spellCheck={false} autoComplete="off" autoCapitalize="off"
                 readOnly={shown || !!grade?.ok}
-                size={Math.max(4, vals[i].length + 1, p.answers[i].length)}
+                size={Math.max(8, Math.min(24, vals[i].length + 2))}
                 onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); setGrade(null); }}
               />
             )}
@@ -415,14 +463,22 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
     store.clearDraft(p.id);
   };
   const errLine = (result?.run.error ?? grade?.tests?.find((t) => t.run.error)?.run.error)?.line;
+  const usesStdin = p.tests.some((t) => !!t.stdin);
   return (
     <>
       <CodeEditor value={code} onChange={(v) => { setCode(v); setGrade(null); }} label="コード" errorLine={errLine} onRun={tryRun} />
       <FilesView files={p.tests[0]?.files} label="試しに実行するときに置くファイル" />
-      <div className="td-field">
-        <label className="td-label" htmlFor={`in-${p.id}`}>試しに動かすときの入力<span className="td-optional">任意</span></label>
-        <textarea className="td-input" id={`in-${p.id}`} rows={2} value={stdin} onChange={(e) => setStdin(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} />
-      </div>
+      {usesStdin ? (
+        <div className="td-field">
+          <label className="td-label" htmlFor={`in-${p.id}`}>試しに動かすときの入力<span className="td-optional">任意</span></label>
+          <textarea className="td-input" id={`in-${p.id}`} rows={2} value={stdin} onChange={(e) => setStdin(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} />
+        </div>
+      ) : (
+        <details className="small">
+          <summary>試しに動かすときの入力（任意）</summary>
+          <textarea className="td-input" id={`in-${p.id}`} aria-label="試しに動かすときの入力" rows={2} value={stdin} onChange={(e) => setStdin(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} />
+        </details>
+      )}
       <div className="row row-end">
         {code !== p.starter && (
           <button className="td-btn" data-variant="ghost" type="button" onClick={resetCode}><RotateCcw className="icon-sm" {...ic} />初期コードに戻す</button>

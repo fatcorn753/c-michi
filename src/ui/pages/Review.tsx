@@ -19,7 +19,10 @@ export function Review() {
       <div className="page page-narrow">
         <h1>復習が終わりました</h1>
         <p>{done.length} 問中 {ok} 問を最初の答えで正解しました。間違えた問題は、半日〜1 日後にもう一度出ます。</p>
-        <div className="row"><button className="td-btn" type="button" onClick={() => { setDone(null); setSession(session + 1); }}>残りの復習を確かめる</button></div>
+        <div className="row">
+          <button className="td-btn" type="button" onClick={() => { setDone(null); setSession(session + 1); }}>残りの復習を確かめる</button>
+          <a className="td-btn" data-variant="primary" href="#/course">コースへ進む</a>
+        </div>
       </div>
     );
   }
