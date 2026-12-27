@@ -20,7 +20,16 @@ export function LessonPage({ courseId, unitId, lessonId }: { courseId: string; u
   const s = useStore();
   const course = findCourse(courseId);
   const unit = findUnit(courseId, unitId);
-  if (!course || !unit) return <p>単元が見つかりません。<a href="#/course">コースへ戻る</a></p>;
+  if (!course || !unit) {
+    return (
+      <div className="page page-narrow">
+        <div className="td-empty">
+          <h1>単元が見つかりません</h1>
+          <a className="td-btn" data-variant="primary" href="#/course">コースへ戻る</a>
+        </div>
+      </div>
+    );
+  }
 
   if (!lessonId) {
     return (
@@ -50,7 +59,16 @@ export function LessonPage({ courseId, unitId, lessonId }: { courseId: string; u
   }
 
   const lesson = unit.lessons.find((l) => l.id === lessonId);
-  if (!lesson) return <p>レッスンが見つかりません。</p>;
+  if (!lesson) {
+    return (
+      <div className="page page-narrow">
+        <div className="td-empty">
+          <h1>レッスンが見つかりません</h1>
+          <a className="td-btn" data-variant="primary" href={`#/learn/${courseId}/${unitId}`}>単元の目次へ戻る</a>
+        </div>
+      </div>
+    );
+  }
   return <LessonPlayer key={`${courseId}/${unitId}/${lesson.id}`} courseId={courseId} unitId={unitId} lesson={lesson} next={unit.lessons[unit.lessons.indexOf(lesson) + 1]?.id} />;
 }
 
@@ -99,13 +117,13 @@ function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; un
           problem={step.problem}
           seed={hashSeed(step.problem.id)}
           onResult={(ok) => store.answer(step.problem.id, step.problem.kcs, ok, step.problem.type === 'choice' ? guessFor(step.problem.choices.length) : undefined)}
-          onSolved={() => setSolved(true)}
+          onSolved={() => { store.markDone(keyOf(i)); setSolved(true); }}
         />
       )}
       <div className="lesson-nav">
         <button className="td-btn" data-variant="ghost" type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0}><ArrowLeft {...ic} />前へ</button>
         {solved ? (
-          <button className="td-btn" data-variant="primary" type="button" onClick={goNext}>{i + 1 < lesson.steps.length ? '次へ' : 'レッスンを終える'}<ArrowRight {...ic} /></button>
+          <button className="td-btn" data-variant="primary" type="button" onClick={goNext}>{i + 1 < lesson.steps.length ? '次のステップへ' : 'レッスンを終える'}<ArrowRight {...ic} /></button>
         ) : (
           <span className="small muted">答え合わせをすると進めます</span>
         )}

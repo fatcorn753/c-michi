@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CheckCircle2, Lightbulb, Plus, X, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, Info, Lightbulb, Plus, RotateCcw, Square, X, XCircle } from 'lucide-react';
 import type { Problem } from '../content/types';
 import { run, type RunResult } from '../interp/interp';
-import { runAsync } from '../interp/runAsync';
+import { runAsync, stopRun } from '../interp/runAsync';
 import { checkPredict, checkTraceCell, fillBlanks, instantiate, referenceCode, runTests, traceRows, type Grade } from '../learn/grade';
 import { rng } from '../learn/engine';
 import { store } from '../learn/store';
@@ -25,11 +25,12 @@ export function ProblemView(props: ProblemProps) {
   const p = useMemo(() => instantiate(props.problem, props.seed), [props.problem, props.seed]);
   const reported = useRef(false);
   useEffect(() => { reported.current = false; }, [p]);
-  const report = (ok: boolean) => {
-    if (!reported.current) { reported.current = true; props.onResult(ok); }
-    if (ok) props.onSolved();
+  // recordOk: BKT・テスト得点上の正誤 / advance: 次へ進めるようにするか
+  const report = (recordOk: boolean, advance = recordOk) => {
+    if (!reported.current) { reported.current = true; props.onResult(recordOk); }
+    if (advance) props.onSolved();
   };
-  const giveUp = () => { report(false); props.onSolved(); };
+  const giveUp = () => { report(false, true); };
   const common = { report, giveUp };
   return (
     <div className="problem">
@@ -44,12 +45,13 @@ export function ProblemView(props: ProblemProps) {
   );
 }
 
-interface Common { report: (ok: boolean) => void; giveUp: () => void }
+interface Common { report: (recordOk: boolean, advance?: boolean) => void; giveUp: () => void }
 
-function Verdict({ ok, title, children }: { ok: boolean; title?: string; children?: React.ReactNode }) {
+function Verdict({ ok, neutral, title, children }: { ok: boolean; neutral?: boolean; title?: string; children?: React.ReactNode }) {
+  const tone = neutral ? undefined : ok ? 'success' : 'error';
   return (
-    <div className="td-notice" data-tone={ok ? 'success' : 'error'} role="status">
-      {ok ? <CheckCircle2 className="icon" {...ic} /> : <XCircle className="icon" {...ic} />}
+    <div className="td-notice" data-tone={tone} role="status">
+      {neutral ? <Info className="icon" {...ic} /> : ok ? <CheckCircle2 className="icon" {...ic} /> : <XCircle className="icon" {...ic} />}
       <div>
         <p className="td-notice-title">{title ?? (ok ? '正解です' : 'もう一度考えてみましょう')}</p>
         {children}
@@ -86,7 +88,7 @@ function Predict({ p, report, giveUp }: { p: Problem & { type: 'predict' } } & C
     const ok = !dontKnow && checkPredict(ans, r.stdout);
     setRes({ ok, run: r, dontKnow });
     // 予測はやり直せないので、外れても答えを見たことにして先へ進めるようにする
-    if (ok) report(true); else giveUp();
+    if (ok) report(true, true); else giveUp();
   };
   return (
     <>
@@ -105,7 +107,7 @@ function Predict({ p, report, giveUp }: { p: Problem & { type: 'predict' } } & C
         </div>
       ) : (
         <div className="feedback">
-          <Verdict ok={res.ok} title={res.dontKnow ? '実際の出力' : undefined}>
+          <Verdict ok={res.ok} neutral={res.dontKnow} title={res.dontKnow ? '実際の出力' : res.ok ? '正解です' : '予測と違いました'}>
             {!res.ok && <p>{res.dontKnow ? '「1 行ずつ動きを見る」で、なぜこの出力になるかを確かめてください。' : '実際の出力と比べて、どこで考えがずれたかを 1 行ずつ確かめてください。'}</p>}
           </Verdict>
           <div className="diff">
@@ -129,34 +131,49 @@ function Choice({ p, report, giveUp }: { p: Problem & { type: 'choice' } } & Com
   const [picked, setPicked] = useState<number[]>([]);
   const [revealed, setRevealed] = useState(false);
   const solved = picked.includes(p.answer);
-  // 「分からない」を選んだときと、答えを見たときは、正解を示して先へ進めるようにする
+  // 「分からない」を選んだときと、答えを見たときは、中立表示で正解を示して先へ進めるようにする
   const reveal = (extra: number[] = []) => { setPicked([...picked, ...extra, p.answer]); setRevealed(true); giveUp(); };
   const pick = (i: number) => {
     if (solved || picked.includes(i)) return;
     if (p.choices[i].text === '分からない') { reveal([i]); return; }
     if (picked.length === 0) report(i === p.answer);
-    else if (i === p.answer) report(true);
+    else if (i === p.answer) report(false, true);
     setPicked([...picked, i]);
   };
   const last = picked[picked.length - 1];
+  const answerWhy = p.choices[p.answer].why;
+  const showWhyOnReveal = answerWhy && answerWhy !== 'そのとおりです。';
   return (
     <>
       {p.code && <CodeView code={p.code} />}
       <div className="choices" role="group" aria-label="選択肢">
-        {p.choices.map((c, i) => (
-          <button
-            key={i} type="button" className="choice" onClick={() => pick(i)}
-            aria-pressed={picked.includes(i)}
-            data-result={picked.includes(i) ? (i === p.answer ? 'right' : 'wrong') : undefined}
-          >
-            <span className="choice-key">{i + 1}</span>
-            <span><Inline text={c.text} /></span>
-          </button>
-        ))}
+        {p.choices.map((c, i) => {
+          const isPicked = picked.includes(i);
+          const result = isPicked ? (i === p.answer ? 'right' : 'wrong') : undefined;
+          return (
+            <button
+              key={i} type="button" className="choice" onClick={() => pick(i)}
+              aria-pressed={isPicked}
+              data-result={result}
+            >
+              <span className="choice-key">{i + 1}</span>
+              <span className="choice-text"><Inline text={c.text} /></span>
+              {result === 'right' && <CheckCircle2 className="icon-sm choice-mark" {...ic} />}
+              {result === 'wrong' && <XCircle className="icon-sm choice-mark" {...ic} />}
+            </button>
+          );
+        })}
       </div>
       {last !== undefined && (
         <div className="feedback">
-          <Verdict ok={last === p.answer} title={revealed ? `答えは ${p.answer + 1} です` : undefined}><p><Inline text={p.choices[last].why} /></p></Verdict>
+          {revealed ? (
+            <Verdict ok={false} neutral title={`答えは ${p.answer + 1} です`}>
+              {showWhyOnReveal && <p><Inline text={answerWhy} /></p>}
+              {!showWhyOnReveal && <p>上の「{p.answer + 1}」が正解です。</p>}
+            </Verdict>
+          ) : (
+            <Verdict ok={last === p.answer}><p><Inline text={p.choices[last].why} /></p></Verdict>
+          )}
           {solved && <Explain text={p.explain} />}
           {!solved && <div><button className="td-btn" data-variant="ghost" type="button" onClick={() => reveal()}>答えを見る</button></div>}
         </div>
@@ -174,6 +191,7 @@ export function Inline({ text }: { text: string }) {
 // ───── トレース表 ─────
 function Trace({ p, report, giveUp }: { p: Problem & { type: 'trace' } } & Common) {
   const want = useMemo(() => traceRows(p), [p]);
+  const multi = want.length > 1;
   const [cells, setCells] = useState<string[][]>(() => want.map((r) => r.map(() => '')));
   const [marks, setMarks] = useState<boolean[][] | null>(null);
   const [tries, setTries] = useState(0);
@@ -184,29 +202,41 @@ function Trace({ p, report, giveUp }: { p: Problem & { type: 'trace' } } & Commo
     setMarks(m);
     setTries(tries + 1);
     const ok = m.every((r) => r.every(Boolean));
-    report(ok);
+    report(ok, ok);
   };
   const show = () => { setCells(want.map((r) => [...r])); setMarks(want.map((r) => r.map(() => true))); setShown(true); giveUp(); };
   return (
-    <>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!(allOk || shown)) check(); }}>
       <CodeView code={p.code} current={p.line} />
-      <p className="small muted">{p.line} 行目(→ の行)に来るたびに、その行を実行する前の値を書いてください。値が決まっていないときは「?」と書きます。</p>
+      <p className="small muted">
+        {multi
+          ? `${p.line} 行目(→ の行)に来るたびに、その行を実行する前の値を書いてください。値が決まっていないときは「?」と書きます。`
+          : `${p.line} 行目(→ の行)に到達したときの、その行を実行する前の値を書いてください。値が決まっていないときは「?」と書きます。`}
+      </p>
       <div className="td-table-wrap">
         <table className="td-table trace-table">
-          <thead><tr><th>回目</th>{p.vars.map((v) => <th key={v}><code>{v}</code></th>)}</tr></thead>
+          <thead><tr>{multi && <th>回目</th>}{p.vars.map((v) => <th key={v}><code>{v}</code></th>)}</tr></thead>
           <tbody>
             {want.map((r, i) => (
               <tr key={i}>
-                <td>{i + 1}</td>
+                {multi && <td>{i + 1}</td>}
                 {r.map((_, j) => (
                   <td key={j}>
-                    <input
-                      className="td-input" inputMode="text" autoComplete="off" spellCheck={false}
-                      aria-label={`${i + 1} 回目の ${p.vars[j]}`}
-                      value={cells[i][j]} readOnly={shown || allOk}
-                      data-result={marks ? (marks[i][j] ? 'right' : 'wrong') : undefined}
-                      onChange={(e) => { const c = cells.map((x) => [...x]); c[i][j] = e.target.value; setCells(c); }}
-                    />
+                    <div className="trace-cell">
+                      <input
+                        className="td-input" inputMode="text" autoComplete="off" spellCheck={false}
+                        aria-label={multi ? `${i + 1} 回目の ${p.vars[j]}` : `${p.vars[j]} の値`}
+                        aria-invalid={marks ? !marks[i][j] : undefined}
+                        value={cells[i][j]} readOnly={shown || allOk}
+                        data-result={marks ? (marks[i][j] ? 'right' : 'wrong') : undefined}
+                        onChange={(e) => { const c = cells.map((x) => [...x]); c[i][j] = e.target.value; setCells(c); }}
+                      />
+                      {marks && (
+                        <span className="trace-mark" data-result={marks[i][j] ? 'right' : 'wrong'} aria-label={marks[i][j] ? '正解' : '不正解'}>
+                          {marks[i][j] ? '○' : '×'}
+                        </span>
+                      )}
+                    </div>
                   </td>
                 ))}
               </tr>
@@ -217,12 +247,16 @@ function Trace({ p, report, giveUp }: { p: Problem & { type: 'trace' } } & Commo
       {!(allOk || shown) && (
         <div className="row row-end">
           {tries >= 2 && <button className="td-btn" data-variant="ghost" type="button" onClick={show}>答えを見る</button>}
-          <button className="td-btn" data-variant="primary" type="button" onClick={check}>答え合わせ</button>
+          <button className="td-btn" data-variant="primary" type="submit">答え合わせ</button>
         </div>
       )}
-      {marks && <Verdict ok={!!allOk || shown}>{!allOk && !shown && <p>赤い欄が違います。ループの 1 周ごとに、どの値が変わるかを確かめてください。</p>}</Verdict>}
+      {marks && (
+        <Verdict ok={!!allOk} neutral={shown} title={shown ? '答えを表示しました' : undefined}>
+          {!allOk && !shown && <p>{multi ? '× の付いた欄が違います。1 周ごとに、どの値が変わるかを確かめてください。' : '× の付いた欄が違います。上から 1 行ずつ、値の変化を確かめてください。'}</p>}
+        </Verdict>
+      )}
       {(allOk || shown) && <Explain text={p.explain} />}
-    </>
+    </form>
   );
 }
 
@@ -238,6 +272,7 @@ function Parsons({ p, seed, report, giveUp }: { p: Problem & { type: 'parsons' }
   const [ans, setAns] = useState<{ id: number; text: string }[]>([]);
   const [grade, setGrade] = useState<Grade | null>(null);
   const [tries, setTries] = useState(0);
+  const [shown, setShown] = useState(false);
   const ref = referenceCode(p);
   const code = [p.before ?? '', ...ans.map((a) => a.text), p.after ?? ''].filter(Boolean).join('\n');
   const move = (i: number, d: number) => {
@@ -249,9 +284,9 @@ function Parsons({ p, seed, report, giveUp }: { p: Problem & { type: 'parsons' }
   };
   const check = () => {
     const g = runTests(code, ref, p.tests);
-    setGrade(g); setTries(tries + 1); report(g.ok);
+    setGrade(g); setTries(tries + 1); report(g.ok, g.ok);
   };
-  const show = () => { setAns(p.lines.map((text, i) => ({ id: i, text }))); setPool(pool0.filter((x) => x.id >= p.lines.length)); setGrade(null); giveUp(); };
+  const show = () => { setAns(p.lines.map((text, i) => ({ id: i, text }))); setPool(pool0.filter((x) => x.id >= p.lines.length)); setGrade(null); setShown(true); giveUp(); };
   return (
     <>
       <div className="parsons">
@@ -273,23 +308,24 @@ function Parsons({ p, seed, report, giveUp }: { p: Problem & { type: 'parsons' }
             {ans.map((it, i) => (
               <li key={it.id}>
                 <span className="code">{it.text}</span>
-                <button type="button" aria-label="上へ" onClick={() => move(i, -1)}><ArrowUp className="icon-sm" {...ic} /></button>
-                <button type="button" aria-label="下へ" onClick={() => move(i, 1)}><ArrowDown className="icon-sm" {...ic} /></button>
-                <button type="button" aria-label="使える行に戻す" onClick={() => { setAns(ans.filter((x) => x.id !== it.id)); setPool([...pool, it]); setGrade(null); }}><X className="icon-sm" {...ic} /></button>
+                <button type="button" disabled={i === 0} aria-label={`「${it.text.trim()}」を上へ`} onClick={() => move(i, -1)}><ArrowUp className="icon-sm" {...ic} /></button>
+                <button type="button" disabled={i === ans.length - 1} aria-label={`「${it.text.trim()}」を下へ`} onClick={() => move(i, 1)}><ArrowDown className="icon-sm" {...ic} /></button>
+                <button type="button" aria-label={`「${it.text.trim()}」を戻す`} onClick={() => { setAns(ans.filter((x) => x.id !== it.id)); setPool([...pool, it]); setGrade(null); }}><X className="icon-sm" {...ic} /></button>
               </li>
             ))}
           </ol>
           {p.after && <CodeView code={p.after} />}
         </div>
       </div>
-      {!grade?.ok && (
+      {!grade?.ok && !shown && (
         <div className="row row-end">
           {tries >= 2 && <button className="td-btn" data-variant="ghost" type="button" onClick={show}>答えを見る</button>}
           <button className="td-btn" data-variant="primary" type="button" onClick={() => check()}>実行して確かめる</button>
         </div>
       )}
       {grade && <GradeView grade={grade} />}
-      {grade?.ok && <Explain text={p.explain} />}
+      {shown && <Verdict ok={false} neutral title="答えを表示しました" />}
+      {(grade?.ok || shown) && <Explain text={p.explain} />}
     </>
   );
 }
@@ -300,14 +336,15 @@ function Fill({ p, report, giveUp }: { p: Problem & { type: 'fill' } } & Common)
   const [vals, setVals] = useState<string[]>(() => p.answers.map(() => ''));
   const [grade, setGrade] = useState<Grade | null>(null);
   const [tries, setTries] = useState(0);
+  const [shown, setShown] = useState(false);
   const ref = referenceCode(p);
   const check = () => {
     const g = runTests(fillBlanks(p.code, vals), ref, p.tests);
-    setGrade(g); setTries(tries + 1); report(g.ok);
+    setGrade(g); setTries(tries + 1); report(g.ok, g.ok);
   };
-  const show = () => { setVals([...p.answers]); setGrade(null); giveUp(); };
+  const show = () => { setVals([...p.answers]); setGrade(null); setShown(true); giveUp(); };
   return (
-    <>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!grade?.ok && !shown) check(); }}>
       <div className="fill-code">
         {parts.map((s, i) => (
           <span key={i}>
@@ -315,6 +352,7 @@ function Fill({ p, report, giveUp }: { p: Problem & { type: 'fill' } } & Common)
             {i < parts.length - 1 && (
               <input
                 aria-label={`${i + 1} 番目の空欄`} value={vals[i]} spellCheck={false} autoComplete="off" autoCapitalize="off"
+                readOnly={shown || !!grade?.ok}
                 size={Math.max(4, vals[i].length + 1, p.answers[i].length)}
                 onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); setGrade(null); }}
               />
@@ -322,15 +360,16 @@ function Fill({ p, report, giveUp }: { p: Problem & { type: 'fill' } } & Common)
           </span>
         ))}
       </div>
-      {!grade?.ok && (
+      {!grade?.ok && !shown && (
         <div className="row row-end">
           {tries >= 2 && <button className="td-btn" data-variant="ghost" type="button" onClick={show}>答えを見る</button>}
-          <button className="td-btn" data-variant="primary" type="button" onClick={() => check()}>実行して確かめる</button>
+          <button className="td-btn" data-variant="primary" type="submit">実行して確かめる</button>
         </div>
       )}
       {grade && <GradeView grade={grade} />}
-      {grade?.ok && <Explain text={p.explain} />}
-    </>
+      {shown && <Verdict ok={false} neutral title="答えを表示しました" />}
+      {(grade?.ok || shown) && <Explain text={p.explain} />}
+    </form>
   );
 }
 
@@ -338,7 +377,7 @@ function Fill({ p, report, giveUp }: { p: Problem & { type: 'fill' } } & Common)
 function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Common) {
   const [code, setCode] = useState(() => store.get().drafts[p.id] ?? p.starter);
   const [stdin, setStdin] = useState(p.tests[0]?.stdin ?? '');
-  const [result, setResult] = useState<RunResult | null>(null);
+  const [result, setResult] = useState<{ code: string; run: RunResult } | null>(null);
   const [grade, setGrade] = useState<Grade | null>(null);
   const [hints, setHints] = useState(0);
   const [tries, setTries] = useState(0);
@@ -346,23 +385,36 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
   const [showSol, setShowSol] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => store.saveDraft(p.id, code), 400);
+    const t = setTimeout(() => {
+      if (code === p.starter) store.clearDraft(p.id);
+      else store.saveDraft(p.id, code);
+    }, 400);
     return () => clearTimeout(t);
-  }, [code, p.id]);
+  }, [code, p.id, p.starter]);
 
   const tryRun = async () => {
+    if (busy) return;
     setBusy(true); setGrade(null);
-    setResult(await runAsync(code, { stdin, files: p.tests[0]?.files, trace: true }));
+    const snap = code;
+    const r = await runAsync(snap, { stdin, files: p.tests[0]?.files, trace: true });
+    setResult({ code: snap, run: r });
     setBusy(false);
   };
   const submit = () => {
+    if (busy) return;
     setResult(null);
     const g = runTests(code, p.solution, p.tests, p.noLeak);
     setGrade(g); setTries(tries + 1);
-    // ヒントを見てから正解した場合は、自力の正解として数えない
-    report(g.ok && hints === 0);
+    // ヒントを見てから正解した場合は BKT の自力正解としては数えないが、テスト合格なら先へ進める
+    report(g.ok && hints === 0, g.ok);
   };
-  const errLine = (result?.error ?? grade?.tests?.find((t) => t.run.error)?.run.error)?.line;
+  const resetCode = () => {
+    setCode(p.starter);
+    setGrade(null);
+    setResult(null);
+    store.clearDraft(p.id);
+  };
+  const errLine = (result?.run.error ?? grade?.tests?.find((t) => t.run.error)?.run.error)?.line;
   return (
     <>
       <CodeEditor value={code} onChange={(v) => { setCode(v); setGrade(null); }} label="コード" errorLine={errLine} onRun={tryRun} />
@@ -372,12 +424,16 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
         <textarea className="td-input" id={`in-${p.id}`} rows={2} value={stdin} onChange={(e) => setStdin(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} />
       </div>
       <div className="row row-end">
+        {code !== p.starter && (
+          <button className="td-btn" data-variant="ghost" type="button" onClick={resetCode}><RotateCcw className="icon-sm" {...ic} />初期コードに戻す</button>
+        )}
         {hints < p.hints.length && !grade?.ok && (
           <button className="td-btn" data-variant="ghost" type="button" onClick={() => setHints(hints + 1)}><Lightbulb className="icon-sm" {...ic} />ヒント({hints + 1}/{p.hints.length})</button>
         )}
         {tries >= 3 && !grade?.ok && !showSol && <button className="td-btn" data-variant="ghost" type="button" onClick={() => { setShowSol(true); giveUp(); }}>解答例を見る</button>}
-        <button className="td-btn" type="button" onClick={tryRun} aria-busy={busy}>試しに実行</button>
-        <button className="td-btn" data-variant="primary" type="button" onClick={submit}>提出する</button>
+        {busy && <button className="td-btn" type="button" onClick={() => stopRun()}><Square className="icon-sm" {...ic} />止める</button>}
+        <button className="td-btn" type="button" onClick={tryRun} aria-busy={busy} disabled={busy}>試しに実行</button>
+        <button className="td-btn" data-variant="primary" type="button" onClick={submit} disabled={busy}>提出する</button>
       </div>
       {hints > 0 && (
         <ol className="prose small">
@@ -386,8 +442,8 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
       )}
       {result && (
         <div className="stack">
-          <RunPanel result={result} />
-          {result.trace.length > 1 && <details><summary>1 行ずつ動きを見る</summary><Stepper code={code} result={result} /></details>}
+          <RunPanel result={result.run} />
+          {result.run.trace.length > 1 && <details><summary>1 行ずつ動きを見る</summary><Stepper code={result.code} result={result.run} /></details>}
         </div>
       )}
       {grade && <GradeView grade={grade} />}

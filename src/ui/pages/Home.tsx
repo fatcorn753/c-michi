@@ -43,13 +43,14 @@ export function Home() {
     );
   }
 
+  const returning = s.log.length > 0 || s.tests.length > 0 || Object.keys(s.done).length > 0;
   return (
     <div className="page page-narrow">
-      <h1>おかえりなさい</h1>
+      <h1>{returning ? 'おかえりなさい' : '準備ができました'}</h1>
       {s.tests.length === 0 && (
         <section className="td-card stack" aria-labelledby="diag-h">
           <h2 id="diag-h">まず 10 分の診断テスト</h2>
-          <p className="muted">いまの力を測って、どの単元から始めればよいかを決めます。プログラミングが初めてなら、全部「分からない」で構いません。</p>
+          <p className="muted">いまの力を測って、どの単元から始めればよいかを決めます。C 言語がまったく初めてなら「診断せずに最初から始める」がおすすめです。</p>
           <div className="row row-end">
             <a className="td-btn" href="#/course">診断せずに最初から始める</a>
             <a className="td-btn" data-variant="primary" href="#/diag">診断テストを始める</a>

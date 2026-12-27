@@ -115,8 +115,9 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
   );
 
   const frames = [...snap.frames].reverse();
+  const hasHeapOrFiles = snap.heap.length > 0 || snap.files.length > 0;
   return (
-    <div className="mem" ref={box}>
+    <div className={`mem${hasHeapOrFiles ? '' : ' mem-single'}`} ref={box}>
       <div className="mem-area">
         <h3>スタック(関数の変数)</h3>
         {frames.length === 0 && <p className="muted small">関数は動いていません。</p>}
@@ -133,27 +134,32 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
           </>
         )}
       </div>
-      <div className="mem-area">
-        <h3>ヒープ(malloc で確保した領域)</h3>
-        {snap.heap.length === 0 && <p className="muted small">まだ確保していません。</p>}
-        {snap.heap.map((h) => (
-          <div className="mem-frame mem-heap" key={h.blockId} data-freed={h.freed ? '' : undefined}>
-            <div className="mem-frame-name">{h.line} 行目で確保{h.freed ? `・${h.freedLine} 行目で解放済み` : ''}</div>
-            {renderVar({ ...h, name: h.freed ? '解放済み' : `${h.count} 個` }, 'heap')}
-          </div>
-        ))}
-        {snap.files.length > 0 && (
-          <>
-            <h3>ファイル</h3>
-            {snap.files.map((f) => (
-              <div className="mem-frame" key={f.name}>
-                <div className="mem-frame-name">{f.name}{f.open ? `(開いている・"${f.mode}")` : ''}</div>
-                <pre className="output">{f.text || '(空)'}</pre>
-              </div>
-            ))}
-          </>
-        )}
-      </div>
+      {hasHeapOrFiles && (
+        <div className="mem-area">
+          {snap.heap.length > 0 && (
+            <>
+              <h3>ヒープ(malloc で確保した領域)</h3>
+              {snap.heap.map((h) => (
+                <div className="mem-frame mem-heap" key={h.blockId} data-freed={h.freed ? '' : undefined}>
+                  <div className="mem-frame-name">{h.line} 行目で確保{h.freed ? `・${h.freedLine} 行目で解放済み` : ''}</div>
+                  {renderVar({ ...h, name: h.freed ? '解放済み' : `${h.count} 個` }, 'heap')}
+                </div>
+              ))}
+            </>
+          )}
+          {snap.files.length > 0 && (
+            <>
+              <h3>ファイル</h3>
+              {snap.files.map((f) => (
+                <div className="mem-frame" key={f.name}>
+                  <div className="mem-frame-name">{f.name}{f.open ? `(開いている・"${f.mode}")` : ''}</div>
+                  <pre className="output">{f.text || '(空)'}</pre>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       <svg className="mem-arrows" aria-hidden="true">
         <defs>
           <marker id="mem-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

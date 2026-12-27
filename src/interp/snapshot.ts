@@ -162,13 +162,25 @@ function view(mem: Memory, b: Block, name: string, ty: CType | undefined): VarVi
   return base;
 }
 
-/** 構造体を、メンバーごとのマスに分ける。文字の配列は 1 つのマスに文字列として見せる */
+/** 構造体を、メンバーごとのマスに分ける。文字の配列は 1 つのマスに文字列として見せるが、終端 '\0' が無い短い配列(あふれ発生時など)は 1 バイトずつ展開する */
 function leaves(mem: Memory, b: Block, ty: CType, o: number, label: string): CellView[] {
   if (ty.k === 'struct') return ty.fields!.flatMap((f) => leaves(mem, b, f.ty, o + f.offset, `${label}.${f.name}`));
   if (ty.k === 'array') {
-    if (ty.of.k === 'int' && ty.of.size === 1 && !ty.of.bool) return [{ ...strCell(b, o, ty.len ?? 0), label }];
+    const len = ty.len ?? 0;
+    if (ty.of.k === 'int' && ty.of.size === 1 && !ty.of.bool) {
+      let allInit = len > 0 && len <= 16;
+      let hasNul = false;
+      for (let i = 0; i < len && allInit; i++) {
+        if (!b.init[o + i]) allInit = false;
+        else if (b.bytes[o + i] === 0) hasNul = true;
+      }
+      if (allInit && !hasNul) {
+        return Array.from({ length: len }, (_, i) => ({ ...cell(mem, b, o + i, ty.of), label: `${label}[${i}]` }));
+      }
+      return [{ ...strCell(b, o, len), label }];
+    }
     const es = sizeOf(ty.of);
-    return Array.from({ length: ty.len ?? 0 }, (_, i) => leaves(mem, b, ty.of, o + i * es, `${label}[${i}]`)).flat();
+    return Array.from({ length: len }, (_, i) => leaves(mem, b, ty.of, o + i * es, `${label}[${i}]`)).flat();
   }
   return [{ ...cell(mem, b, o, ty), label }];
 }

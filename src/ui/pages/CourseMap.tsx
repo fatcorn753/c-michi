@@ -25,7 +25,7 @@ export function CourseMap() {
                 <>
                   <span className="td-row-main">
                     <span className="td-row-title">{i + 1}. {u.title}</span>
-                    <span className="td-row-meta">{open ? u.summary : '前の単元の確認テストに合格すると開きます。'}</span>
+                    <span className="td-row-meta">{open ? u.summary : i === 0 ? '前提となる単元の確認テストに合格すると開きます。' : '前の単元の確認テストに合格すると開きます。'}</span>
                   </span>
                   <span className="td-row-end unit-row-status">
                     {passed ? <span className="status-pass"><CheckCircle2 {...ic} />合格</span> : open ? <><span className="num">{done}/{steps}</span><span className="meter" aria-label={`習得度 ${m}%`}><i style={{ width: `${m}%` }} /></span></> : <><Lock {...ic} />未開放</>}

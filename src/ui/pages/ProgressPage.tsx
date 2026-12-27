@@ -21,7 +21,8 @@ export function ProgressPage() {
     // 日付は利用者の地域の日付にする(toISOString は UTC なので、日本の朝は前日になる)
     a.download = `c-michi-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    const url = a.href;
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -32,7 +33,7 @@ export function ProgressPage() {
         <h2 id="sum-h" className="sr-only">まとめ</h2>
         <div className="td-stats">
           <div className="td-stat"><span className="td-stat-label">身に付けた項目</span><span className="td-stat-value">{mastered}<span className="td-stat-unit">/ {KCS.length}</span></span></div>
-          <div className="td-stat"><span className="td-stat-label">正解した問題</span><span className="td-stat-value">{solved}<span className="td-stat-unit">回</span></span></div>
+          <div className="td-stat"><span className="td-stat-label">初見で正解</span><span className="td-stat-value">{solved}<span className="td-stat-unit">回</span></span></div>
           <div className="td-stat"><span className="td-stat-label">学んだ日</span><span className="td-stat-value">{days}<span className="td-stat-unit">日</span></span></div>
         </div>
       </section>
@@ -69,7 +70,7 @@ export function ProgressPage() {
                   <tr key={k.id}>
                     <td>{k.label}</td>
                     <td data-align="end">{st?.attempts ?? 0}</td>
-                    <td><span className="row"><span className="meter"><i style={{ width: `${p}%` }} /></span><span className="num small">{st ? `${p}%` : '—'}</span></span></td>
+                    <td><span className="kc-meter-cell"><span className="meter"><i style={{ width: `${p}%` }} /></span><span className="num small">{st ? `${p}%` : '—'}</span></span></td>
                   </tr>
                 );
               })}

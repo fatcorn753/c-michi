@@ -746,6 +746,22 @@ export const PTR: Unit = {
           `),
         },
         {
+          kind: 'read', title: 'malloc で借りて free で返す',
+          body: L(
+            '実行中に必要な個数だけメモリを借りたいときは `malloc` を使います。借りた領域は「ヒープ」に作られ、使い終わったら `free` で返します。',
+            '',
+            '- 下の例を 1 行ずつ進め、ヒープに 3 個分の箱が作られて `p` から矢印が伸び、最後に `free(p)` で解放済みになる様子を確かめてください。',
+          ),
+          example: C(r`
+            int *p = malloc(sizeof(int) * 3);
+            p[0] = 10;
+            p[1] = 20;
+            p[2] = 30;
+            printf("%d %d\n", p[0], p[2]);
+            free(p);
+          `, ['stdio.h', 'stdlib.h']),
+        },
+        {
           kind: 'problem', problem: {
             id: 'ptr-p2', type: 'predict', kcs: ['ptrarith'],
             prompt: '出力を予測してください。',

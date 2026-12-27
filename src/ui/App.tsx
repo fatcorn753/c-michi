@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { BarChart3, BookOpen, Code2, Home as HomeIcon, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
-import { useStore } from '../learn/store';
+import { store, useStore } from '../learn/store';
 import { dueReviews } from '../learn/catalog';
 import { Home } from './pages/Home';
 import { CourseMap } from './pages/CourseMap';
@@ -43,10 +43,42 @@ function useHash(): string[] {
   return h;
 }
 
+class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(_err: Error, _info: ErrorInfo) { /* 画面フォールバックで案内 */ }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <main className="main">
+        <div className="page page-narrow">
+          <h1>画面の表示でエラーが起きました</h1>
+          <p className="lead">保存されている記録が壊れている可能性があります。はじめにへ戻るか、記録を初期化してください。</p>
+          <div className="row">
+            <button className="td-btn" type="button" onClick={() => { location.hash = '#/'; location.reload(); }}>はじめにへ戻る</button>
+            <button className="td-btn" data-variant="danger" type="button" onClick={() => { store.reset(); location.hash = '#/'; location.reload(); }}>記録を初期化してやり直す</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+}
+
 const ic = { className: 'icon', strokeWidth: 1.75, 'aria-hidden': true } as const;
 const icSm = { className: 'icon-sm', strokeWidth: 1.75, 'aria-hidden': true } as const;
 
-export function App() {
+const PAGE_TITLES: Record<string, string> = {
+  '': 'はじめに',
+  course: 'コース',
+  learn: 'レッスン',
+  check: '確認テスト',
+  review: '復習',
+  play: '自由に書く',
+  progress: '記録',
+  diag: '診断テスト',
+};
+
+function AppInner() {
   const route = useHash();
   const [theme, cycleTheme] = useTheme();
   const s = useStore();
@@ -61,10 +93,15 @@ export function App() {
   ];
   const current = ['learn', 'check', 'diag'].includes(top) ? 'course' : top;
 
+  useEffect(() => {
+    const sub = top === 'diag' && route[1] === 'post' ? '実力テスト' : PAGE_TITLES[top];
+    document.title = sub ? `${sub} — C のみち` : 'C のみち';
+  }, [top, route]);
+
   const themeLabel = theme === 'light' ? 'ライト表示' : theme === 'dark' ? 'ダーク表示' : '端末に合わせる';
   const themeIcon = theme === 'light' ? <Sun {...icSm} /> : theme === 'dark' ? <Moon {...icSm} /> : <Monitor {...icSm} />;
 
-  let page: React.ReactNode;
+  let page: ReactNode;
   switch (top) {
     case '': page = <Home />; break;
     case 'course': page = <CourseMap />; break;
@@ -74,11 +111,30 @@ export function App() {
     case 'play': page = <Playground />; break;
     case 'progress': page = <ProgressPage />; break;
     case 'diag': page = <Diagnostic kind={route[1] === 'post' ? 'post' : 'diag'} />; break;
-    default: page = <div className="td-empty"><p className="td-empty-title">ページが見つかりません</p><a className="td-btn" href="#/">はじめにへ戻る</a></div>;
+    default:
+      page = (
+        <div className="page page-narrow">
+          <div className="td-empty">
+            <h1>ページが見つかりません</h1>
+            <p>URL が間違っているか、移動した可能性があります。</p>
+            <a className="td-btn" data-variant="primary" href="#/">はじめにへ戻る</a>
+          </div>
+        </div>
+      );
   }
 
   return (
     <div className="app">
+      <header className="mobile-bar">
+        <a className="mobile-brand" href="#/">
+          <span className="brand-mark" aria-hidden="true">C</span>
+          <span>C のみち</span>
+        </a>
+        <button type="button" className="theme-toggle theme-toggle-inline" onClick={cycleTheme} aria-label={`配色テーマを切り替え(現在: ${themeLabel})`}>
+          {themeIcon}
+          <span>{themeLabel}</span>
+        </button>
+      </header>
       <nav className="side" aria-label="メインメニュー">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">C</span>
@@ -106,5 +162,13 @@ export function App() {
       </nav>
       <div className="td-toast-region" aria-live="polite" />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <AppErrorBoundary>
+      <AppInner />
+    </AppErrorBoundary>
   );
 }

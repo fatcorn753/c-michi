@@ -57,6 +57,20 @@
 }
 .theme-toggle:hover { background: var(--bg-subtle); color: var(--text-primary); }
 
+/* ---------- モバイル上部バー ---------- */
+.mobile-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) max(16px, env(safe-area-inset-left));
+  background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);
+  position: sticky; top: 0; z-index: 9;
+}
+.mobile-brand {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-weight: var(--weight-bold); font-size: var(--text-md); color: var(--text-primary); text-decoration: none;
+}
+.theme-toggle-inline { width: auto; min-height: 32px; padding: 0 var(--space-2); }
+@media (min-width: 720px) { .mobile-bar { display: none; } }
+
 /* ---------- モバイル用タブバー ---------- */
 .tabbar {
   position: fixed; inset: auto 0 0 0; z-index: 10; display: flex;
@@ -185,7 +199,7 @@ details[open] > summary { margin-bottom: var(--space-3); }
 
 /* ---------- メモリ図 ---------- */
 .mem { position: relative; display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1200px) { .mem { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1200px) { .mem:not(.mem-single) { grid-template-columns: 1fr 1fr; } }
 .mem-area {
   background: var(--bg-surface); border: 1px solid var(--border-subtle);
   border-radius: var(--shape-panel); padding: var(--space-2) var(--space-3);
@@ -285,11 +299,19 @@ details[open] > summary { margin-bottom: var(--space-3); }
 .choice[aria-pressed='true'] .choice-key { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-accent); }
 .choice[data-result='right'] .choice-key { background: var(--success-text); border-color: var(--success-text); color: var(--on-accent); }
 .choice[data-result='wrong'] .choice-key { background: var(--error-text); border-color: var(--error-text); color: var(--on-accent); }
+.choice-text { flex: 1; min-width: 0; }
+.choice-mark { margin-left: auto; align-self: center; }
+.choice[data-result='right'] .choice-mark { color: var(--success-text); }
+.choice[data-result='wrong'] .choice-mark { color: var(--error-text); }
 
 .trace-table input { width: 100%; min-width: 3.5em; font-family: var(--font-mono); text-align: center; }
 .trace-table td { padding: var(--space-1); }
 .trace-table input[data-result='right'] { border-color: var(--success-text); background: var(--success-tint); }
 .trace-table input[data-result='wrong'] { border-color: var(--error-text); background: var(--error-tint); }
+.trace-cell { display: flex; align-items: center; gap: var(--space-1); }
+.trace-mark { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: var(--weight-bold); flex: none; }
+.trace-mark[data-result='right'] { color: var(--success-text); }
+.trace-mark[data-result='wrong'] { color: var(--error-text); }
 
 .parsons { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .parsons { grid-template-columns: 1fr 1fr; } }
@@ -365,17 +387,22 @@ details[open] > summary { margin-bottom: var(--space-3); }
 .back-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 36px; text-decoration: none; font-weight: var(--weight-medium); }
 .back-link:hover { text-decoration: underline; }
 
-/* 幅の狭い画面では、1 行ずつ実行の操作をタブバーの上に留め、図を見ながら親指で進められるようにする */
+.kc-meter-cell { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+
+.play-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1024px) { .play-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); } }
+
+.desktop-only { display: none; }
+@media (min-width: 720px) and (pointer: fine) { .desktop-only { display: inline; } }
+
+/* 幅の狭い画面では、ステップ操作バーを自然な位置で 1 行コンパクトに保ち、出力欄や下部ボタンへ重ならないようにする */
 @media (max-width: 719.98px) {
   .step-root > .step-controls {
-    order: 1; position: sticky; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 5;
-    flex-wrap: wrap; padding: var(--space-2) var(--space-3);
-    background: var(--bg-elevated); border-radius: var(--shape-control);
-    box-shadow: var(--shadow-md);
+    flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2);
   }
   .step-root > .step-controls input[type='range'] { display: none; }
   .step-root > .step-controls .step-count { min-width: 0; margin-left: auto; }
-  .step-root > .step-controls .step-predict { border-left: 0; padding-left: 0; margin-left: 0; }
+  .step-root > .step-controls .step-predict { border-left: 0; padding-left: 0; margin-left: 0; width: 100%; justify-content: space-between; padding-top: var(--space-1); border-top: 1px solid var(--border-subtle); }
 }
 
 /* 画面キーボードで打ちにくい記号の列。指で操作する端末だけに出す */

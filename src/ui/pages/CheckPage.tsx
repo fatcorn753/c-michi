@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { findCourse, findUnit, kcLabel } from '../../learn/catalog';
+import { guessFor } from '../../learn/engine';
 import { store } from '../../learn/store';
 import { Quiz, type QuizResult } from '../Quiz';
 
@@ -12,7 +13,16 @@ export function CheckPage({ courseId, unitId }: { courseId: string; unitId: stri
   const [round, setRound] = useState(0);
   const [result, setResult] = useState<QuizResult[] | null>(null);
   const seeds = useMemo(() => (unit?.check ?? []).map((_, i) => (Date.now() + i * 7919 + round) >>> 0), [unit, round]);
-  if (!unit || !course) return <p>単元が見つかりません。</p>;
+  if (!unit || !course) {
+    return (
+      <div className="page page-narrow">
+        <div className="td-empty">
+          <h1>単元が見つかりません</h1>
+          <a className="td-btn" data-variant="primary" href="#/course">コースへ戻る</a>
+        </div>
+      </div>
+    );
+  }
 
   if (result) {
     const score = Math.round((result.filter((r) => r.ok).length / result.length) * 100);
@@ -45,7 +55,7 @@ export function CheckPage({ courseId, unitId }: { courseId: string; unitId: stri
         label="確認テストの進み具合"
         items={unit.check}
         seeds={seeds}
-        onAnswer={(p, ok) => store.answer(p.id, p.kcs, ok)}
+        onAnswer={(p, ok) => store.answer(p.id, p.kcs, ok, p.type === 'choice' ? guessFor(p.choices.length) : undefined)}
         onFinish={(r) => {
           const score = Math.round((r.filter((x) => x.ok).length / r.length) * 100);
           if (score >= PASS) store.update((s) => ({ passed: { ...s.passed, [unitId]: Math.max(score, s.passed[unitId] ?? 0) } }));

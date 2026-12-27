@@ -29,12 +29,41 @@ const fresh = (): State => ({
   kc: {}, cards: {}, done: {}, passed: {}, tests: [], drafts: {}, log: [],
 });
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** 外部から読み込んだオブジェクトを安全に State へ正規化する。strict=true のときは型不正で null を返す */
+function sanitizeState(raw: unknown, strict: boolean): State | null {
+  if (!isRecord(raw) || raw.v !== 1) return null;
+  const f = fresh();
+  const checkRec = <T,>(val: unknown, fallback: Record<string, T>): Record<string, T> | null => {
+    if (val === undefined) return fallback;
+    return isRecord(val) ? (val as Record<string, T>) : (strict ? null : fallback);
+  };
+  const checkArr = <T,>(val: unknown, fallback: T[]): T[] | null => {
+    if (val === undefined) return fallback;
+    return Array.isArray(val) ? (val as T[]) : (strict ? null : fallback);
+  };
+  const kc = checkRec<KCState>(raw.kc, f.kc);
+  const cards = checkRec<CardState>(raw.cards, f.cards);
+  const done = checkRec<number>(raw.done, f.done);
+  const passed = checkRec<number>(raw.passed, f.passed);
+  const drafts = checkRec<string>(raw.drafts, f.drafts);
+  const tests = checkArr<TestRecord>(raw.tests, f.tests);
+  const log = checkArr<{ t: number; id: string; ok: boolean }>(raw.log, f.log);
+  if (!kc || !cards || !done || !passed || !drafts || !tests || !log) return null;
+  const track = raw.track === 'pc' || raw.track === 'mcu' || raw.track === null ? raw.track : (strict && raw.track !== undefined ? null : f.track);
+  if (strict && raw.track !== undefined && raw.track !== 'pc' && raw.track !== 'mcu' && raw.track !== null) return null;
+  const startUnit = typeof raw.startUnit === 'string' || raw.startUnit === null ? raw.startUnit : f.startUnit;
+  const startedAt = typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt) ? raw.startedAt : f.startedAt;
+  return { v: 1, startedAt, track, startUnit, kc, cards, done, passed, tests, drafts, log };
+}
+
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fresh();
-    const s = JSON.parse(raw) as State;
-    return s.v === 1 ? { ...fresh(), ...s } : fresh();
+    return sanitizeState(JSON.parse(raw), false) ?? fresh();
   } catch {
     return fresh();
   }
@@ -72,17 +101,27 @@ export const store = {
     commit({ ...state, kc, cards, log });
   },
 
-  markDone(key: string) { commit({ ...state, done: { ...state.done, [key]: Date.now() } }); },
+  markDone(key: string) {
+    if (state.done[key]) return;
+    commit({ ...state, done: { ...state.done, [key]: Date.now() } });
+  },
 
   saveDraft(id: string, code: string) { commit({ ...state, drafts: { ...state.drafts, [id]: code } }); },
+
+  clearDraft(id: string) {
+    if (!(id in state.drafts)) return;
+    const drafts = { ...state.drafts };
+    delete drafts[id];
+    commit({ ...state, drafts });
+  },
 
   export(): string { return JSON.stringify(state, null, 1); },
 
   import(text: string): boolean {
     try {
-      const s = JSON.parse(text) as State;
-      if (s.v !== 1 || typeof s.kc !== 'object') return false;
-      commit({ ...fresh(), ...s });
+      const next = sanitizeState(JSON.parse(text), true);
+      if (!next) return false;
+      commit(next);
       return true;
     } catch {
       return false;
