@@ -374,7 +374,7 @@ function Parsons({ p, seed, report, giveUp }: { p: Problem & { type: 'parsons' }
           <button className="td-btn" data-variant="primary" type="button" onClick={() => check()}>実行して確かめる</button>
         </div>
       )}
-      {grade && <GradeView grade={grade} />}
+      {grade && <GradeView grade={grade} code={code} />}
       {shown && <Verdict ok={false} neutral title="答えを表示しました" />}
       {(grade?.ok || shown) && <Explain text={p.explain} />}
     </>
@@ -417,7 +417,7 @@ function Fill({ p, report, giveUp }: { p: Problem & { type: 'fill' } } & Common)
           <button className="td-btn" data-variant="primary" type="submit">実行して確かめる</button>
         </div>
       )}
-      {grade && <GradeView grade={grade} />}
+      {grade && <GradeView grade={grade} code={fillBlanks(p.code, vals)} />}
       {shown && <Verdict ok={false} neutral title="答えを表示しました" />}
       {(grade?.ok || shown) && <Explain text={p.explain} />}
     </form>
@@ -456,6 +456,9 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
     setResult(null);
     const g = runTests(code, p.solution, p.tests, p.noLeak);
     setGrade(g); setTries(tries + 1);
+    // コンパイルエラー(セミコロン忘れ等)だけでは初回誤答として確定させず、直して再提出できるようにする
+    const compileOnly = !g.ok && g.tests?.every((t) => t.run.error?.kind === 'compile');
+    if (compileOnly) return;
     // ヒントを見てから正解した場合は BKT の自力正解としては数えないが、テスト合格なら先へ進める
     report(g.ok && hints === 0, g.ok);
   };
@@ -505,7 +508,7 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
           {result.run.trace.length > 1 && <details><summary>1 行ずつ動きを見る</summary><Stepper code={result.code} result={result.run} /></details>}
         </div>
       )}
-      {grade && <GradeView grade={grade} />}
+      {grade && <GradeView grade={grade} code={code} />}
       {grade?.ok && <Explain text={p.explain} />}
       {showSol && (
         <div className="stack">
@@ -519,10 +522,13 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
 }
 
 /** テストの結果。最初に失敗したテストだけを詳しく見せる(見る量を減らすため) */
-function GradeView({ grade }: { grade: Grade }) {
+function GradeView({ grade, code }: { grade: Grade; code?: string }) {
+  const [debugRun, setDebugRun] = useState<RunResult | null>(null);
   const tests = grade.tests ?? [];
   const firstBad = tests.find((t) => t.verdict === 'different' || t.verdict === 'error');
   const passed = tests.filter((t) => t.verdict === 'same' || t.verdict === 'format').length;
+  useEffect(() => { setDebugRun(null); }, [grade]);
+  const canDebug = !!code && !!firstBad && !firstBad.hidden && firstBad.run.error?.kind !== 'compile';
   return (
     <div className="feedback">
       <Verdict ok={grade.ok}>
@@ -548,6 +554,17 @@ function GradeView({ grade }: { grade: Grade }) {
             </div>
           )}
           {!firstBad.run.error && firstBad.run.warnings.length > 0 && <RunPanel result={firstBad.run} showOutput={false} />}
+          {canDebug && !debugRun && (
+            <div>
+              <button
+                className="td-btn" data-size="sm" type="button"
+                onClick={() => setDebugRun(run(code!, { stdin: firstBad.stdin, files: firstBad.files, trace: true }))}
+              >
+                この失敗ケースを 1 行ずつ見る
+              </button>
+            </div>
+          )}
+          {debugRun && debugRun.trace.length > 0 && <Stepper code={code!} result={debugRun} />}
         </div>
       )}
     </div>

@@ -8,12 +8,14 @@ interface Props {
   bad?: { blockId?: number; offset?: number };
   /** 変わったセルの中身を隠す(予測してから見るため) */
   hideChanges?: boolean;
+  /** 各変数・ポインタの番地とバイトサイズを表示する */
+  showAddr?: boolean;
 }
 
 interface Arrow { d: string; bad: boolean }
 
 /** スタック・大域・ヒープの中身を、箱と矢印で描く */
-export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
+export function MemoryView({ snap, prev, bad, hideChanges, showAddr }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [arrows, setArrows] = useState<Arrow[]>([]);
 
@@ -69,7 +71,7 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
     const ro = new ResizeObserver(schedule);
     ro.observe(el);
     return () => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
-  }, [snap, hideChanges]);
+  }, [snap, hideChanges, showAddr]);
 
   const ptrLabel = (c: CellView): string => {
     const p = c.ptr!;
@@ -88,6 +90,7 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
       <div className="mem-name">
         {v.name}
         <small>{v.type}</small>
+        {showAddr && <small className="mem-addr">{v.addr}</small>}
       </div>
       <div className="mem-cells" role="list" aria-label={`${v.name} の中身`}>
         {v.cells.map((c, i) => {
@@ -98,7 +101,8 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
           const masked = hideChanges && (changed || fresh);
           const isBad = bad?.blockId === v.blockId && bad.offset !== undefined &&
             bad.offset >= c.off && bad.offset < c.off + c.size;
-          const target = c.ptr && c.ptr.blockId > 0 && !c.ptr.outside && !c.ptr.dead && c.ptr.cell !== undefined ? `${c.ptr.blockId}:${c.ptr.cell}` : undefined;
+          // 解放済みヒープ(dead)でも矢印を残し、赤い破線で「消えた先を指している」ことを可視化する
+          const target = c.ptr && c.ptr.blockId > 0 && !c.ptr.outside && c.ptr.cell !== undefined ? `${c.ptr.blockId}:${c.ptr.cell}` : undefined;
           const label = c.label ?? (v.isArray ? `[${i}]` : undefined);
           const groupStart = c.group !== undefined && c.group > 0 && v.cells[i - 1]?.group !== c.group;
           return (
@@ -119,6 +123,8 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
               {label !== undefined && <small>{label}</small>}
               {masked ? '?' : c.ptr ? ptrLabel(c) : c.text}
               {!masked && c.ch !== undefined && <small>'{c.ch}'</small>}
+              {showAddr && !masked && c.ptr && c.ptr.blockId > 0 && <small className="mem-addr">{c.text}</small>}
+              {showAddr && <small className="mem-addr">+{c.off} ({c.size}B)</small>}
               {!masked && c.ptr && (c.ptr.dead || c.ptr.outside) && <small>{c.ptr.dead ? '消えた先' : '範囲外'}</small>}
             </span>
           );
@@ -167,7 +173,15 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
               {snap.files.map((f) => (
                 <div className="mem-frame" key={f.name}>
                   <div className="mem-frame-name">{f.name}{f.open ? `(開いている・"${f.mode}")` : ''}</div>
-                  <pre className="output">{f.text || '(空)'}</pre>
+                  <pre className="output">
+                    {!f.text ? '(空)' : f.open && f.pos !== undefined ? (
+                      <>
+                        <span className="file-read">{f.text.slice(0, f.pos)}</span>
+                        <span className="file-cursor" aria-label="読み書き位置" />
+                        {f.text.slice(f.pos)}
+                      </>
+                    ) : f.text}
+                  </pre>
                 </div>
               ))}
             </>

@@ -86,8 +86,8 @@ export function Home() {
               <ArrowRight className="icon" strokeWidth={1.75} aria-hidden />
             </a>
           ) : (
-            <a className="td-row" href="#/course">
-              <span className="td-row-main"><span className="td-row-title">全コースを終えました。自由に復習や応用へ進みましょう</span></span>
+            <a className="td-row" href="#/ref">
+              <span className="td-row-main"><span className="td-row-title">全コースを終えました。自分の PC で C を動かしてみましょう</span><span className="td-row-meta">卒業ガイド（gcc / clang の使い方・お題チャレンジ）へ進む</span></span>
               <ArrowRight className="icon" strokeWidth={1.75} aria-hidden />
             </a>
           )}

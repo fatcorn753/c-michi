@@ -1,5 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
-import { BarChart3, BookOpen, Code2, Home as HomeIcon, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
+import { BarChart3, BookMarked, BookOpen, Code2, Home as HomeIcon, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import { store, useStore } from '../learn/store';
 import { dueReviews } from '../learn/catalog';
 import { Home } from './pages/Home';
@@ -11,6 +11,7 @@ const Review = lazy(() => import('./pages/Review').then((m) => ({ default: m.Rev
 const Playground = lazy(() => import('./pages/Playground').then((m) => ({ default: m.Playground })));
 const ProgressPage = lazy(() => import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage })));
 const Diagnostic = lazy(() => import('./pages/Diagnostic').then((m) => ({ default: m.Diagnostic })));
+const ReferencePage = lazy(() => import('./pages/ReferencePage').then((m) => ({ default: m.ReferencePage })));
 
 type ThemePref = 'auto' | 'light' | 'dark';
 const THEME_KEY = 'c-michi:theme';
@@ -75,6 +76,7 @@ const PAGE_TITLES: Record<string, string> = {
   check: '確認テスト',
   review: '復習',
   play: '自由に書く',
+  ref: '早見表',
   progress: '記録',
   diag: '診断テスト',
 };
@@ -91,6 +93,7 @@ function AppInner() {
     { href: '#/course', key: 'course', label: 'コース', icon: <BookOpen {...ic} /> },
     { href: '#/review', key: 'review', label: '復習', icon: <RotateCcw {...ic} />, count: due },
     { href: '#/play', key: 'play', label: '自由に書く', icon: <Code2 {...ic} /> },
+    { href: '#/ref', key: 'ref', label: '早見表', icon: <BookMarked {...ic} /> },
     { href: '#/progress', key: 'progress', label: '記録', icon: <BarChart3 {...ic} /> },
   ];
   const current = ['learn', 'check', 'diag'].includes(top) ? 'course' : top;
@@ -111,6 +114,7 @@ function AppInner() {
     case 'check': page = <CheckPage courseId={route[1]} unitId={route[2]} />; break;
     case 'review': page = <Review />; break;
     case 'play': page = <Playground />; break;
+    case 'ref': page = <ReferencePage />; break;
     case 'progress': page = <ProgressPage />; break;
     case 'diag': page = <Diagnostic kind={route[1] === 'post' ? 'post' : 'diag'} />; break;
     default:

@@ -646,6 +646,16 @@ class Interp {
 
   private builtin(e: Expr & { k: 'call' }): Value | undefined {
     const L = e.line;
+    // scanf / fscanf で未初期化変数に & を付け忘れた場合、未初期化エラーより先に & 忘れを案内する
+    if (e.name === 'scanf' || e.name === 'fscanf') {
+      const start = e.name === 'fscanf' ? 2 : 1;
+      for (let i = start; i < e.args.length; i++) {
+        const ty = e.args[i].ty ? decay(e.args[i].ty!) : undefined;
+        if (ty && ty.k !== 'ptr') {
+          throw new CError('runtime', `${e.name} には変数のアドレスを渡してください。「${e.name}(${e.name === 'fscanf' ? 'fp, ' : ''}"%d", &x);」のように & を付けます。`, L, 0, 'bad-pointer');
+        }
+      }
+    }
     const a = e.args.map((x) => this.eval(x));
     const num = (i: number) => (isPtr(a[i]) ? this.mem.addr(a[i] as Ptr) : (a[i] as number));
     const ptr = (i: number): Ptr => (isPtr(a[i]) ? (a[i] as Ptr) : this.mem.fromAddr(a[i] as number));

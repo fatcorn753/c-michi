@@ -7,6 +7,7 @@ import { run } from '../../interp/interp';
 import { FilesView, ProblemView } from '../Problems';
 import { Stepper } from '../Stepper';
 import { Md } from '../Md';
+import { passThreshold } from './CheckPage';
 
 const ic = { className: 'icon-sm', strokeWidth: 1.75, 'aria-hidden': true } as const;
 
@@ -47,12 +48,19 @@ export function LessonPage({ courseId, unitId, lessonId }: { courseId: string; u
               </a></li>
             );
           })}
-          {unit.check.length > 0 && (
-            <li><a className="td-row" href={`#/check/${courseId}/${unitId}`}>
-              <span className="td-row-main"><span className="td-row-title">確認テスト</span><span className="td-row-meta">8 割以上で合格です。合格すると次の単元が開きます。</span></span>
-              <span className="td-row-end">{s.passed[unitId] !== undefined ? <span className="status-pass"><CheckCircle2 {...ic} />{s.passed[unitId]}%</span> : `${unit.check.length} 問`}</span>
-            </a></li>
-          )}
+          {unit.check.length > 0 && (() => {
+            const isLastUnit = course.units[course.units.length - 1]?.id === unit.id;
+            const th = passThreshold(unit.check.length);
+            return (
+              <li><a className="td-row" href={`#/check/${courseId}/${unitId}`}>
+                <span className="td-row-main">
+                  <span className="td-row-title">確認テスト</span>
+                  <span className="td-row-meta">{th}% 以上で合格です。{isLastUnit ? '合格するとこのコースを修了します。' : '合格すると次の単元が開きます。'}</span>
+                </span>
+                <span className="td-row-end">{s.passed[unitId] !== undefined ? <span className="status-pass"><CheckCircle2 {...ic} />{s.passed[unitId]}%</span> : `${unit.check.length} 問`}</span>
+              </a></li>
+            );
+          })()}
         </ul>
       </div>
     );

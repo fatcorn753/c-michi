@@ -282,4 +282,9 @@ describe('境界・回帰テスト', () => {
     expect(run(main('char s[8] = "%n"; printf(s);')).error?.message).toContain('%n');
     expect(run(main('char s[8] = "hi"; FILE *fp = fopen("a.txt", "w"); fprintf(fp, s); fclose(fp);')).warnings[0]?.msg).toContain('fprintf');
   });
+  it('未初期化変数に & を忘れた scanf は未初期化エラーより & 忘れを優先して知らせる', () => {
+    const r = run(main('int a; scanf("%d", a);'), { stdin: '5' });
+    expect(r.error?.code).toBe('bad-pointer');
+    expect(r.error?.message).toContain('&');
+  });
 });

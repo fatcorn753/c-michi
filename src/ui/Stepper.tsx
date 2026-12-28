@@ -17,6 +17,7 @@ export function Stepper({ code, result, predictFirst = false }: Props) {
   const trace = result.trace;
   const [i, setI] = useState(0);
   const [predict, setPredict] = useState(predictFirst);
+  const [showAddr, setShowAddr] = useState(false);
   const [revealed, setRevealed] = useState(true);
   const last = Math.max(0, trace.length - 1);
 
@@ -59,8 +60,12 @@ export function Stepper({ code, result, predictFirst = false }: Props) {
         <input type="range" min={0} max={last} value={i} onChange={(e) => { setRevealed(true); setI(+e.target.value); }} aria-label="何歩目かを選ぶ" />
         <span className="step-count" aria-live="polite">{i + 1} / {trace.length}</span>
         <label className="step-predict">
-          <span>予測してから見る</span>
-          <input className="td-switch" type="checkbox" role="switch" checked={predict} onChange={(e) => { setPredict(e.target.checked); setRevealed(true); }} />
+          <span>予測</span>
+          <input className="td-switch" type="checkbox" role="switch" aria-label="予測してから見る" checked={predict} onChange={(e) => { setPredict(e.target.checked); setRevealed(true); }} />
+        </label>
+        <label className="step-predict">
+          <span>番地</span>
+          <input className="td-switch" type="checkbox" role="switch" aria-label="番地とサイズを表示" checked={showAddr} onChange={(e) => setShowAddr(e.target.checked)} />
         </label>
       </div>
       {hiding && <p className="xs muted" role="status">→ の行を実行しました。どの値がどう変わったか予想してから「答えを見る」を押してください。</p>}
@@ -75,7 +80,7 @@ export function Stepper({ code, result, predictFirst = false }: Props) {
         </div>
         <div className="stack">
           <p className="xs muted">{hiding ? '→ の行を実行した直後(変化した値を隠しています)' : isLast ? '実行が終わった時点のメモリ' : '→ の行を実行する前のメモリ（点線＝未初期化）'}</p>
-          <MemoryView snap={s} prev={prev} hideChanges={hiding} bad={err?.detail} />
+          <MemoryView snap={s} prev={prev} hideChanges={hiding} bad={err?.detail} showAddr={showAddr} />
           {err && <ErrorNotice error={err} />}
         </div>
       </div>

@@ -1,7 +1,7 @@
 // 1 文ごとのメモリの様子を、図に描ける形に写し取る
 import type { Sym } from './ast';
 import type { Frame } from './interp';
-import { fromBytes } from './bytes';
+import { decodedLength, fromBytes } from './bytes';
 import { FILE_BASE, isFilePtr, type Block, type Memory, type Ptr } from './memory';
 import { sizeOf, typeName, type CType } from './types';
 
@@ -23,8 +23,8 @@ export interface PtrView {
   file?: { name: string; open: boolean };
 }
 
-/** 仮想のファイル。開いている FILE * があれば、そのモードも見せる */
-export interface FileView { name: string; text: string; open: boolean; mode?: string }
+/** 仮想のファイル。開いている FILE * があれば、そのモードと読み書き位置も見せる */
+export interface FileView { name: string; text: string; open: boolean; mode?: string; pos?: number }
 
 export interface CellView {
   text: string;
@@ -93,7 +93,8 @@ export function snapshot(
     heap,
     files: [...mem.disk].map(([name, text]) => {
       const h = [...mem.files.values()].reverse().find((x) => x.name === name && x.open);
-      return { name: fromBytes(name), text: fromBytes(text), open: !!h, mode: h?.mode };
+      const pos = h ? (h.mode === 'r' ? decodedLength(text, Math.min(h.pos, text.length)) : fromBytes(text).length) : undefined;
+      return { name: fromBytes(name), text: fromBytes(text), open: !!h, mode: h?.mode, pos };
     }),
   };
   resolveTargets(snap);

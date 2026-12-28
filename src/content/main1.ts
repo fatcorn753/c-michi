@@ -242,7 +242,7 @@ export const COND: Unit = {
         {
           kind: 'read', title: '上から調べて、最初に当てはまった所だけ',
           body: L(
-            '- `if (条件) { ... }` は、条件が真のときだけ中を実行します。',
+            '- `if (条件) { ... }` は、条件が真のときだけ中を実行します。C では **0 が偽、0 以外が真** で、`x >= 80` などの比較式も 1 か 0 の整数になります。',
             '- `else if` は「前の条件が全部偽だったときに、次の条件を調べる」です。当てはまった所より下は調べません。',
             '- `else` はどれにも当てはまらなかったときです。',
             '- 比べるときは `==`(等しい)、`!=`(等しくない)を使います。`=` は代入です。',
@@ -482,7 +482,7 @@ export const LOOP: Unit = {
             '- 「続ける条件」を調べ、偽なら終わる。',
             '- 中身を実行し、「毎回の後」を実行して、条件を調べる所へ戻る。',
             '',
-            '`for (int i = 0; i < n; i++)` は i が 0, 1, …, n-1 の n 回です。`i <= n` にすると n+1 回になります。',
+            '`for (int i = 0; i < n; i++)` は i が 0, 1, …, n-1 の n 回です。`i <= n` にすると n+1 回になります。`i++` は `i = i + 1`、`sum += i` は `sum = sum + i` の短い書き方です。',
           ),
           example: C(r`
             int n = 5;
@@ -494,6 +494,50 @@ export const LOOP: Unit = {
             }
             printf("%d\n", sum);
           `),
+        },
+        {
+          kind: 'read', title: '二重ループと 1 文字表示(putchar)',
+          body: L(
+            '`for` の中に `for` を書くと、表や三角形のような縦と横のくり返しを書けます。',
+            '',
+            '- 外側の `i` が 1 回進むたびに、内側の `j` が最初から最後まで回ります。',
+            '- `putchar(\'*\')` のように、単引用符 `\'...\'` で 1 文字を表して出すこともできます。',
+          ),
+          example: C(r`
+            for (int i = 1; i <= 3; i++) {
+                for (int j = 0; j < i; j++) {
+                    putchar('*');
+                }
+                putchar('\n');
+            }
+          `),
+        },
+        {
+          kind: 'problem', problem: {
+            id: 'loop-debug1', type: 'write', kcs: ['for', 'offbyone'],
+            prompt: 'バグ探偵: 下のプログラムは 1 から n までの合計を出したいのですが、バグがあって正しく動きません。「試しに実行」→「1 行ずつ動きを見る」で原因を突き止めて直してください。',
+            starter: C(r`
+              int n;
+              scanf("%d", &n);
+              int sum = 0;
+              for (int i = 1; i < n; i++) {
+                  sum += i;
+              }
+              printf("%d\n", sum);
+            `),
+            solution: C(r`
+              int n;
+              scanf("%d", &n);
+              int sum = 0;
+              for (int i = 1; i <= n; i++) {
+                  sum += i;
+              }
+              printf("%d\n", sum);
+            `),
+            tests: [{ stdin: '5' }, { stdin: '1' }, { stdin: '10', hidden: true }],
+            hints: ['n = 5 のとき、実際に足されている i の値を確認してみましょう。', '「1 から n まで(n を含む)」なので、条件は `i < n` ではなく `i <= n` です。'],
+            explain: '`i < n` だと `i = n` の回が抜けてしまいます(1 つずれ・off-by-one バグ)。境界の値で 1 行ずつ追うとすぐ見つけられます。',
+          },
         },
         {
           kind: 'problem', problem: {

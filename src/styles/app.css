@@ -246,6 +246,9 @@ details[open] > summary { margin-bottom: var(--space-3); }
 .mem-cell[data-bad] { background: var(--error-tint); border-color: var(--error-text); color: var(--error-text); }
 .mem-cell[data-ptr] { color: var(--accent-text); background: var(--accent-tint); border-color: color-mix(in oklch, var(--accent-solid) 45%, var(--border-control)); }
 .mem-cell[data-ptr][data-changed] { background: var(--change-bg); border-color: var(--change-border); }
+.mem-addr { font-size: 10px !important; opacity: 0.8; font-family: var(--font-mono); }
+.file-read { background: color-mix(in oklch, var(--accent-tint) 70%, transparent); }
+.file-cursor { display: inline-block; width: 2px; height: 1.1em; background: var(--accent-solid); vertical-align: text-bottom; margin: 0 1px; }
 /* 構造体の配列は、要素の切れ目に少し間を空ける */
 .mem-cell[data-group-start] { margin-left: var(--space-2); }
 .mem-heap[data-freed] { opacity: 0.55; }
