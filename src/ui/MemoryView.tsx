@@ -60,10 +60,15 @@ export function MemoryView({ snap, prev, bad, hideChanges }: Props) {
       });
       setArrows(out);
     };
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; draw(); });
+    };
     draw();
-    const ro = new ResizeObserver(draw);
+    const ro = new ResizeObserver(schedule);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
   }, [snap, hideChanges]);
 
   const ptrLabel = (c: CellView): string => {

@@ -6,7 +6,8 @@ import { runAsync, stopRun } from '../interp/runAsync';
 import { checkPredict, checkTraceCell, fillBlanks, instantiate, referenceCode, runTests, traceRows, type Grade } from '../learn/grade';
 import { rng } from '../learn/engine';
 import { store } from '../learn/store';
-import { CodeEditor, CodeView } from './CodeEditor';
+import { CodeView } from './CodeView';
+import { LazyCodeEditor } from './LazyCodeEditor';
 import { RunPanel } from './RunPanel';
 import { Stepper } from './Stepper';
 
@@ -149,6 +150,8 @@ function Choice({ p, report, giveUp }: { p: Problem & { type: 'choice' } } & Com
     else if (i === p.answer) report(false, true);
     setPicked([...picked, i]);
   };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   useEffect(() => {
     if (solved) return;
     const onKey = (e: KeyboardEvent) => {
@@ -156,11 +159,11 @@ function Choice({ p, report, giveUp }: { p: Problem & { type: 'choice' } } & Com
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const n = Number(e.key);
-      if (n >= 1 && n <= p.choices.length) { e.preventDefault(); pick(n - 1); }
+      if (n >= 1 && n <= p.choices.length) { e.preventDefault(); pickRef.current(n - 1); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [solved, p.choices.length]);
   const last = picked[picked.length - 1];
   const answerWhy = p.choices[p.answer].why;
   const showWhyOnReveal = answerWhy && answerWhy !== 'そのとおりです。';
@@ -466,7 +469,7 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
   const usesStdin = p.tests.some((t) => !!t.stdin);
   return (
     <>
-      <CodeEditor value={code} onChange={(v) => { setCode(v); setGrade(null); }} label="コード" errorLine={errLine} onRun={tryRun} />
+      <LazyCodeEditor value={code} onChange={(v) => { setCode(v); setGrade(null); }} label="コード" errorLine={errLine} onRun={tryRun} />
       <FilesView files={p.tests[0]?.files} label="試しに実行するときに置くファイル" />
       {usesStdin ? (
         <div className="td-field">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import type { RunResult } from '../interp/interp';
-import { CodeView } from './CodeEditor';
+import { CodeView } from './CodeView';
 import { MemoryView } from './MemoryView';
 import { ErrorNotice } from './RunPanel';
 

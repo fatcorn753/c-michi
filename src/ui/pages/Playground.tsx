@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Square } from 'lucide-react';
 import { runAsync, stopRun } from '../../interp/runAsync';
 import type { RunResult } from '../../interp/interp';
-import { CodeEditor } from '../CodeEditor';
+import { LazyCodeEditor } from '../LazyCodeEditor';
 import { RunPanel } from '../RunPanel';
 import { Stepper } from '../Stepper';
 import { EXAMPLES } from '../../content/examples';
@@ -57,7 +57,7 @@ export function Playground() {
 
       <div className="play-grid">
         <div className="stack">
-          <CodeEditor value={code} onChange={(v) => { setCode(v); setSelectedEx(''); }} label="コード" errorLine={editedAfterRun ? null : result?.run.error?.line} onRun={go} />
+          <LazyCodeEditor value={code} onChange={(v) => { setCode(v); setSelectedEx(''); }} label="コード" errorLine={editedAfterRun ? null : result?.run.error?.line} onRun={go} />
           <div className="td-field">
             <label className="td-label" htmlFor="stdin">入力(scanf や getchar で読む内容)<span className="td-optional">任意</span></label>
             <textarea id="stdin" className="td-input" rows={2} value={stdin} onChange={(e) => setStdin(e.target.value)} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', height: 'auto' }} />

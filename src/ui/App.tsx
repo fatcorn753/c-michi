@@ -1,15 +1,16 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
 import { BarChart3, BookOpen, Code2, Home as HomeIcon, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import { store, useStore } from '../learn/store';
 import { dueReviews } from '../learn/catalog';
 import { Home } from './pages/Home';
-import { CourseMap } from './pages/CourseMap';
-import { LessonPage } from './pages/LessonPage';
-import { CheckPage } from './pages/CheckPage';
-import { Review } from './pages/Review';
-import { Playground } from './pages/Playground';
-import { ProgressPage } from './pages/ProgressPage';
-import { Diagnostic } from './pages/Diagnostic';
+
+const CourseMap = lazy(() => import('./pages/CourseMap').then((m) => ({ default: m.CourseMap })));
+const LessonPage = lazy(() => import('./pages/LessonPage').then((m) => ({ default: m.LessonPage })));
+const CheckPage = lazy(() => import('./pages/CheckPage').then((m) => ({ default: m.CheckPage })));
+const Review = lazy(() => import('./pages/Review').then((m) => ({ default: m.Review })));
+const Playground = lazy(() => import('./pages/Playground').then((m) => ({ default: m.Playground })));
+const ProgressPage = lazy(() => import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage })));
+const Diagnostic = lazy(() => import('./pages/Diagnostic').then((m) => ({ default: m.Diagnostic })));
 
 type ThemePref = 'auto' | 'light' | 'dark';
 const THEME_KEY = 'c-michi:theme';
@@ -82,7 +83,8 @@ function AppInner() {
   const route = useHash();
   const [theme, cycleTheme] = useTheme();
   const s = useStore();
-  const due = dueReviews(s).length;
+  // cards が変わったときだけ復習件数を再計算する(タイピング中の drafts 更新等で走らせない)
+  const due = useMemo(() => dueReviews(s).length, [s.cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const top = route[0] ?? '';
   const nav = [
     { href: '#/', key: '', label: 'はじめに', icon: <HomeIcon {...ic} /> },
@@ -152,7 +154,11 @@ function AppInner() {
           </button>
         </div>
       </nav>
-      <main className="main" id="main">{page}</main>
+      <main className="main" id="main">
+        <Suspense fallback={<div className="page page-narrow"><p className="small muted">読み込んでいます…</p></div>}>
+          {page}
+        </Suspense>
+      </main>
       <nav className="tabbar" aria-label="メインメニュー">
         {nav.map((n) => (
           <a key={n.key} href={n.href} aria-current={current === n.key ? 'page' : undefined}>
@@ -160,7 +166,6 @@ function AppInner() {
           </a>
         ))}
       </nav>
-      <div className="td-toast-region" aria-live="polite" />
     </div>
   );
 }
