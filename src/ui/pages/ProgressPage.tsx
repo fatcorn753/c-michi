@@ -1,14 +1,19 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStore, store } from '../../learn/store';
 import { BKT } from '../../learn/engine';
+import { computeStudyStats } from '../../learn/stats';
 import { KCS } from '../../content';
+import { ActivityCalendar } from '../ActivityCalendar';
+
+const GOALS = [3, 5, 10];
 
 export function ProgressPage() {
   const s = useStore();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
   const solved = s.log.filter((l) => l.ok).length;
-  const days = new Set(s.log.map((l) => new Date(l.t).toDateString())).size;
+  const stats = useMemo(() => computeStudyStats(s, 56), [s.done, s.log]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goal = s.dailyGoal ?? 5;
   const mastered = KCS.filter((k) => (s.kc[k.id]?.p ?? 0) >= BKT.mastered).length;
   const diag = s.tests.filter((t) => t.kind === 'diag')[0];
   const posts = s.tests.filter((t) => t.kind === 'post');
@@ -32,9 +37,30 @@ export function ProgressPage() {
       <section className="td-card" aria-labelledby="sum-h">
         <h2 id="sum-h" className="sr-only">まとめ</h2>
         <div className="td-stats">
+          <div className="td-stat"><span className="td-stat-label">連続学習</span><span className="td-stat-value">{stats.streak}<span className="td-stat-unit">日</span></span></div>
           <div className="td-stat"><span className="td-stat-label">身に付けた項目</span><span className="td-stat-value">{mastered}<span className="td-stat-unit">/ {KCS.length}</span></span></div>
           <div className="td-stat"><span className="td-stat-label">初見で正解</span><span className="td-stat-value">{solved}<span className="td-stat-unit">回</span></span></div>
-          <div className="td-stat"><span className="td-stat-label">学んだ日</span><span className="td-stat-value">{days}<span className="td-stat-unit">日</span></span></div>
+        </div>
+        <div className="stack">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="xs muted">直近 8 週間の学習カレンダー（学んだ日: {stats.totalDays} 日・最長連続: {stats.bestStreak} 日）</span>
+            <div className="row" role="group" aria-label="1 日の目標設定">
+              <span className="xs muted">1 日の目標:</span>
+              {GOALS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className="td-btn"
+                  data-size="sm"
+                  data-variant={goal === g ? 'primary' : 'ghost'}
+                  onClick={() => store.update(() => ({ dailyGoal: g }))}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </div>
+          <ActivityCalendar days={stats.days} />
         </div>
       </section>
 

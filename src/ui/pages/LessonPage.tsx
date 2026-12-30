@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Flame } from 'lucide-react';
 import { findCourse, findUnit, lessonProgress } from '../../learn/catalog';
 import { guessFor } from '../../learn/engine';
+import { computeStudyStats } from '../../learn/stats';
 import { store, useStore } from '../../learn/store';
 import { run } from '../../interp/interp';
 import { FilesView, ProblemView } from '../Problems';
@@ -77,15 +78,16 @@ export function LessonPage({ courseId, unitId, lessonId }: { courseId: string; u
       </div>
     );
   }
-  return <LessonPlayer key={`${courseId}/${unitId}/${lesson.id}`} courseId={courseId} unitId={unitId} lesson={lesson} next={unit.lessons[unit.lessons.indexOf(lesson) + 1]?.id} />;
+  return <LessonPlayer key={`${courseId}/${unitId}/${lesson.id}`} courseId={courseId} unitId={unitId} lesson={lesson} next={unit.lessons[unit.lessons.indexOf(lesson) + 1]?.id} hasCheck={unit.check.length > 0} />;
 }
 
-function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; unitId: string; lesson: import('../../content/types').Lesson; next?: string }) {
+function LessonPlayer({ courseId, unitId, lesson, next, hasCheck }: { courseId: string; unitId: string; lesson: import('../../content/types').Lesson; next?: string; hasCheck: boolean }) {
   const s = store.get();
   const keyOf = (i: number) => `${courseId}/${unitId}/${lesson.id}/${i}`;
   const firstTodo = lesson.steps.findIndex((_, i) => !s.done[keyOf(i)]);
   const [i, setI] = useState(firstTodo < 0 ? 0 : firstTodo);
   const [solved, setSolved] = useState(false);
+  const [finished, setFinished] = useState(false);
   const step = lesson.steps[i];
   useEffect(() => { setSolved(step.kind === 'read' || !!store.get().done[keyOf(i)]); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -93,8 +95,40 @@ function LessonPlayer({ courseId, unitId, lesson, next }: { courseId: string; un
   const goNext = () => {
     store.markDone(keyOf(i));
     if (i + 1 < lesson.steps.length) setI(i + 1);
-    else location.hash = next ? `#/learn/${courseId}/${unitId}/${next}` : `#/learn/${courseId}/${unitId}`;
+    else setFinished(true);
   };
+
+  if (finished) {
+    const latest = store.get();
+    const stats = computeStudyStats(latest, 14);
+    const goal = latest.dailyGoal ?? 5;
+    const goalDone = stats.todayCount >= goal;
+    const nextHref = next ? `#/learn/${courseId}/${unitId}/${next}` : hasCheck ? `#/check/${courseId}/${unitId}` : `#/learn/${courseId}/${unitId}`;
+    const nextLabel = next ? '次のレッスンへ' : hasCheck ? '確認テストへ進む' : '単元の目次へ';
+    return (
+      <div className="page page-narrow">
+        <section className="td-card stack" aria-label="レッスン完了">
+          <div className="row">
+            <span className="status-pass"><CheckCircle2 className="icon" strokeWidth={1.75} aria-hidden />レッスン完了</span>
+            <span className="streak-pill num" style={{ marginLeft: 'auto' }}><Flame {...ic} />連続 {stats.streak} 日</span>
+          </div>
+          <h1>{lesson.title}</h1>
+          <p className="muted">
+            {goalDone
+              ? `今日の目標（${goal} 件）を達成しました！このまま進んでも、ここで気持ちよく終えても大丈夫です。`
+              : `今日の進捗は ${stats.todayCount} / ${goal} 件です。あと ${goal - stats.todayCount} 件で今日の目標を達成します。`}
+          </p>
+          <div className="progress-bar" role="progressbar" aria-label="今日の目標の進み具合" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(stats.todayCount, goal)}>
+            <i style={{ width: `${Math.min(100, Math.round((stats.todayCount / goal) * 100))}%` }} />
+          </div>
+          <div className="row row-end">
+            <a className="td-btn" href="#/">今日はここまで</a>
+            <a className="td-btn" data-variant="primary" href={nextHref}>{nextLabel}<ArrowRight {...ic} /></a>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="page">

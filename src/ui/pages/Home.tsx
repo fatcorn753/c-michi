@@ -1,10 +1,14 @@
-import { ArrowRight, Cpu, Terminal } from 'lucide-react';
+import { useMemo } from 'react';
+import { ArrowRight, CheckCircle2, Cpu, Flame, Terminal } from 'lucide-react';
 import { store, useStore, type State } from '../../learn/store';
 import { dueReviews, lessonProgress, unitOpen } from '../../learn/catalog';
+import { computeStudyStats } from '../../learn/stats';
 import { COURSES } from '../../content';
 import { InfoNote } from '../RunPanel';
+import { ActivityCalendar } from '../ActivityCalendar';
 
 const ic = { className: 'icon', strokeWidth: 1.75, 'aria-hidden': true } as const;
+const icSm = { className: 'icon-sm', strokeWidth: 1.75, 'aria-hidden': true } as const;
 
 /** 次に進むべきレッスン(または確認テスト)への直行先を探す */
 function findResume(s: State): { href: string; title: string; meta: string } | null {
@@ -35,8 +39,12 @@ function findResume(s: State): { href: string; title: string; meta: string } | n
 export function Home() {
   const s = useStore();
   const started = s.track !== null;
-  const due = dueReviews(s).length;
+  const due = useMemo(() => dueReviews(s).length, [s.cards]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stats = useMemo(() => computeStudyStats(s, 28), [s.done, s.log]); // eslint-disable-line react-hooks/exhaustive-deps
   const resume = findResume(s);
+  const goal = s.dailyGoal ?? 5;
+  const goalDone = stats.todayCount >= goal;
+  const goalPct = Math.min(100, Math.round((stats.todayCount / goal) * 100));
 
   if (!started) {
     return (
@@ -72,11 +80,44 @@ export function Home() {
   return (
     <div className="page page-narrow">
       <h1>{returning ? 'おかえりなさい' : '準備ができました'}</h1>
+
+      {returning && (
+        <section className="td-card stack" aria-label="今日の学習">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row">
+              <strong>今日の目標</strong>
+              <span className="num small muted">{stats.todayCount} / {goal}</span>
+              {goalDone && <span className="status-pass small"><CheckCircle2 {...icSm} />達成</span>}
+            </div>
+            <span className="streak-pill num" title={`最長 ${stats.bestStreak} 日`}>
+              <Flame {...icSm} />連続 {stats.streak} 日
+            </span>
+          </div>
+          <div className="progress-bar" role="progressbar" aria-label="今日の目標の進み具合" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(stats.todayCount, goal)}>
+            <i style={{ width: `${goalPct}%` }} />
+          </div>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <ActivityCalendar days={stats.days.slice(-14)} compact />
+            <a className="xs muted" href="#/progress">記録を見る</a>
+          </div>
+          <div className="row">
+            {resume ? (
+              <a className="td-btn" data-variant="primary" href={resume.href}>続きを始める<ArrowRight {...icSm} /></a>
+            ) : (
+              <a className="td-btn" data-variant="primary" href="#/ref">卒業ガイドを見る<ArrowRight {...icSm} /></a>
+            )}
+            {due > 0 && (
+              <a className="td-btn" href="#/review">サクッと復習({Math.min(due, 3)}問・約2分)</a>
+            )}
+          </div>
+        </section>
+      )}
+
       {returning && (
         <div className="list-card">
           {due > 0 && (
             <a className="td-row" href="#/review">
-              <span className="td-row-main"><span className="td-row-title">復習が {due} 問あります</span><span className="td-row-meta">忘れかけたころに解くと、長く覚えていられます。</span></span>
+              <span className="td-row-main"><span className="td-row-title">復習が {due} 問あります</span><span className="td-row-meta">忘れかけたころに 3 問だけ解くだけでも、連続記録がつながります。</span></span>
               <ArrowRight className="icon" strokeWidth={1.75} aria-hidden />
             </a>
           )}

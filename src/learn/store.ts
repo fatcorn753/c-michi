@@ -19,6 +19,8 @@ export interface State {
   passed: Record<string, number>;
   tests: TestRecord[];
   drafts: Record<string, string>;
+  /** 1 日の学習目標(ステップ・解答数) */
+  dailyGoal?: number;
   log: { t: number; id: string; ok: boolean }[];
 }
 
@@ -56,7 +58,8 @@ function sanitizeState(raw: unknown, strict: boolean): State | null {
   if (strict && raw.track !== undefined && raw.track !== 'pc' && raw.track !== 'mcu' && raw.track !== null) return null;
   const startUnit = typeof raw.startUnit === 'string' || raw.startUnit === null ? raw.startUnit : f.startUnit;
   const startedAt = typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt) ? raw.startedAt : f.startedAt;
-  return { v: 1, startedAt, track, startUnit, kc, cards, done, passed, tests, drafts, log };
+  const dailyGoal = typeof raw.dailyGoal === 'number' && raw.dailyGoal >= 1 && raw.dailyGoal <= 50 ? Math.round(raw.dailyGoal) : undefined;
+  return { v: 1, startedAt, track, startUnit, kc, cards, done, passed, tests, drafts, dailyGoal, log };
 }
 
 function load(): State {

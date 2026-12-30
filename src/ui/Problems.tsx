@@ -509,6 +509,9 @@ function Write({ p, report, giveUp }: { p: Problem & { type: 'write' } } & Commo
         </div>
       )}
       {grade && <GradeView grade={grade} code={code} />}
+      {!grade?.ok && tries >= 2 && !showSol && (
+        <p className="xs muted">詰まったときは、上の「この失敗ケースを 1 行ずつ見る」で変数やメモリの変化を覗いてみると原因が見つかりやすいです。</p>
+      )}
       {grade?.ok && <Explain text={p.explain} />}
       {showSol && (
         <div className="stack">
