@@ -216,6 +216,7 @@ details[open] > summary { margin-bottom: var(--space-3); }
 .mem-frame {
   border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); background: var(--bg-canvas);
+  animation: mem-enter var(--dur-fast) var(--ease-out) both;
 }
 .mem-frame:last-child { margin-bottom: 0; }
 .mem-frame[data-top] { border-color: var(--accent-solid); border-left-width: 3px; }
@@ -241,7 +242,10 @@ details[open] > summary { margin-bottom: var(--space-3); }
 }
 .mem-cell small { font-size: 11px; font-weight: var(--weight-regular); color: var(--text-secondary); }
 .mem-cell[data-uninit] { color: var(--text-secondary); background: var(--bg-subtle); border-style: dashed; }
-.mem-cell[data-changed] { background: var(--change-bg); border-color: var(--change-border); box-shadow: 0 0 0 1px var(--change-border); }
+.mem-cell[data-changed] {
+  background: var(--change-bg); border-color: var(--change-border); box-shadow: 0 0 0 1px var(--change-border);
+  animation: mem-pop 240ms var(--ease-out);
+}
 .mem-cell[data-target] { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
 .mem-cell[data-bad] { background: var(--error-tint); border-color: var(--error-text); color: var(--error-text); }
 .mem-cell[data-ptr] { color: var(--accent-text); background: var(--accent-tint); border-color: color-mix(in oklch, var(--accent-solid) 45%, var(--border-control)); }
@@ -254,9 +258,41 @@ details[open] > summary { margin-bottom: var(--space-3); }
 .mem-heap[data-freed] { opacity: 0.55; }
 .mem-heap[data-freed] .mem-name { text-decoration: line-through; }
 .mem-arrows { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.mem-arrows path { fill: none; stroke: var(--accent-solid); stroke-width: 1.75; }
+.mem-arrows path { fill: none; stroke: var(--accent-solid); stroke-width: 1.75; transition: opacity var(--dur-fast) var(--ease-out); }
 .mem-arrows path[data-bad] { stroke: var(--error-text); stroke-dasharray: 4 3; }
 .mem-arrows marker path { fill: var(--accent-solid); stroke: none; }
+
+/* ミニマル概念図(SVG) */
+.concept-diagram {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.concept-diagram svg { width: 100%; max-width: 680px; height: auto; display: block; }
+.dg-title { font-size: 12px; font-weight: 600; fill: var(--text-primary); font-family: var(--font-sans); }
+.dg-title-sm { font-size: 11px; font-weight: 600; fill: var(--text-primary); font-family: var(--font-sans); }
+.dg-accent-title { font-size: 12px; font-weight: 600; fill: var(--accent-text); font-family: var(--font-sans); }
+.dg-val { font-size: 14px; font-weight: 600; fill: var(--text-primary); font-family: var(--font-mono); }
+.dg-val-sm { font-size: 11.5px; font-weight: 500; fill: var(--text-primary); font-family: var(--font-mono); }
+.dg-val-lg { font-size: 16px; font-weight: 700; fill: var(--text-primary); font-family: var(--font-mono); }
+.dg-accent { font-size: 14px; font-weight: 700; fill: var(--accent-text); font-family: var(--font-mono); }
+.dg-accent-sm { font-size: 11.5px; font-weight: 600; fill: var(--accent-text); font-family: var(--font-mono); }
+.dg-sub { font-size: 10.5px; fill: var(--text-secondary); font-family: var(--font-sans); }
+
+/* レッスン完了チェックの静かな描画アニメーション */
+.done-check { width: 22px; height: 22px; color: var(--success-text); flex: none; }
+.done-check circle { stroke-dasharray: 64; stroke-dashoffset: 0; animation: done-draw 320ms var(--ease-out) both; }
+.done-check path { stroke-dasharray: 24; stroke-dashoffset: 0; animation: done-draw 260ms var(--ease-out) 140ms both; }
+
+@keyframes mem-enter { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes mem-pop { 0% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes done-draw { from { stroke-dashoffset: 64; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mem-frame, .mem-cell[data-changed], .done-check circle, .done-check path { animation: none; }
+}
 
 /* ---------- ステップ実行 ---------- */
 .stepper { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); align-items: start; }

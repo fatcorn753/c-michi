@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CodeView } from '../CodeView';
+import { ConceptDiagram } from '../ConceptDiagram';
 
 type Tab = 'types' | 'recipes' | 'errors' | 'local';
 
@@ -61,6 +62,7 @@ export function ReferencePage() {
 
           <section className="td-card stack">
             <h2>混同しやすい 3 つの「ゼロ」の違い</h2>
+            <ConceptDiagram id="three-zeros" />
             <div className="prose small">
               <ul>
                 <li><code>0</code>（数値のゼロ）: 整数の 0。C の条件式では <strong>0 が偽、0 以外が真</strong>。</li>

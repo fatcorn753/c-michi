@@ -8,6 +8,7 @@ import { run } from '../../interp/interp';
 import { FilesView, ProblemView } from '../Problems';
 import { Stepper } from '../Stepper';
 import { Md } from '../Md';
+import { ConceptDiagram } from '../ConceptDiagram';
 import { passThreshold } from './CheckPage';
 
 const ic = { className: 'icon-sm', strokeWidth: 1.75, 'aria-hidden': true } as const;
@@ -109,7 +110,13 @@ function LessonPlayer({ courseId, unitId, lesson, next, hasCheck }: { courseId: 
       <div className="page page-narrow">
         <section className="td-card stack" aria-label="レッスン完了">
           <div className="row">
-            <span className="status-pass"><CheckCircle2 className="icon" strokeWidth={1.75} aria-hidden />レッスン完了</span>
+            <span className="status-pass">
+              <svg className="done-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M8.5 12.5l2.3 2.3 4.7-5.3" />
+              </svg>
+              レッスン完了
+            </span>
             <span className="streak-pill num" style={{ marginLeft: 'auto' }}><Flame {...ic} />連続 {stats.streak} 日</span>
           </div>
           <h1>{lesson.title}</h1>
@@ -145,6 +152,7 @@ function LessonPlayer({ courseId, unitId, lesson, next, hasCheck }: { courseId: 
           <div className={step.example ? 'lesson-brief' : 'stack'}>
             <h2>{step.title}</h2>
             <Md text={step.body} />
+            {step.diagram && <ConceptDiagram id={step.diagram} />}
           </div>
           {step.example && exampleRun && (
             <div className="stack">

@@ -33,8 +33,10 @@ export type Problem = ProblemBase & (
   | { type: 'write'; starter: string; solution: string; tests: TestCase[]; noLeak?: boolean; hints: string[] }
 );
 
+export type DiagramId = 'string-nul' | 'byval-vs-ptr' | 'stack-vs-heap' | 'three-zeros';
+
 export type Step =
-  | { kind: 'read'; title: string; body: string; /** サブゴールの注釈付きの例題。ステップ実行で見せる */ example?: string; stdin?: string; files?: Files }
+  | { kind: 'read'; title: string; body: string; /** 仕組みの理解を助けるミニマルな概念図 */ diagram?: DiagramId; /** サブゴールの注釈付きの例題。ステップ実行で見せる */ example?: string; stdin?: string; files?: Files }
   | { kind: 'problem'; problem: Problem };
 
 export interface Lesson { id: string; title: string; steps: Step[] }

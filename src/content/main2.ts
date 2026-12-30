@@ -122,6 +122,7 @@ export const ARRAY: Unit = {
             '- `printf("%s", s)` や `strlen(s)` は、`\\0` が出るまで読み進めます。`\\0` がないと、配列の外まで読んでしまいます。',
             '- 文字は小さな整数です。`\'a\'` は 97 で、`s[i] - \'a\'` で「a から何文字目か」が分かります。',
           ),
+          diagram: 'string-nul',
           example: C(r`
             char s[] = "hello";
             int n = 0;
@@ -625,6 +626,7 @@ export const PTR: Unit = {
       steps: [
         {
           kind: 'read', title: 'ポインタは「場所」を入れる箱',
+          diagram: 'byval-vs-ptr',
           body: L(
             '- 変数にはメモリ上の場所(アドレス)があります。`&x` は x の場所です。',
             '- `*` には 2 つの役割があります。宣言の `int *p` は「int を指すポインタ型」、式の中の `*p` は「p が指している先の中身」です。',
@@ -774,6 +776,7 @@ export const PTR: Unit = {
         },
         {
           kind: 'read', title: 'malloc で借りて free で返す',
+          diagram: 'stack-vs-heap',
           body: L(
             '実行中に必要な個数だけメモリを借りたいときは `malloc` を使います。借りた領域は「ヒープ」に作られ、使い終わったら `free` で返します。',
             '',
